@@ -33,7 +33,12 @@ bash scripts/test-core.sh
 mvn -B package
 ```
 
-编译产物：`target/britannia1066-0.1.0.jar`。GitHub Actions 自动执行纯 Java 核心测试及 Maven 打包，并上传 JAR 作为流水线产物。此项目源码首次交付时仅实际进行了核心测试，尚未在 Paper 中构建、启动及联机验证。
+编译产物：`target/britannia1066-0.1.0.jar`。GitHub Actions 自动执行纯 Java 核心测试及 Maven 打包，并上传 JAR 作为流水线产物。GitHub Actions 已完成核心测试和 Paper API 编译。实际启动与联机仍需验收。
+
+## 一键本地体验包
+在 [GitHub Actions](https://github.com/Cucumber418/Britannia-1066/actions) 的最新成功构建中下载 `Britannia1066-Local-Playtest-v0.1.0`，解压其中的体验包。安装 Java 21 后运行对应平台的启动脚本。首次从 Paper 官方下载固定的 1.21.4 服务端；阅读 EULA 并自行同意后启动。默认只绑定 127.0.0.1:25565，不对外开放。
+
+本地构建体验包：`bash scripts/build-playtest.sh`（先 Maven 打包），生成到 `build/playtest/`。启动器源码为 `playtest/Launcher.java`。自动安装不会接受协议、安装 Java 或调整网络设置。此为测试原型，尚未实机联机验收。
 
 ## 全新测试服务器配置
 

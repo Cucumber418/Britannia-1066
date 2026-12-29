@@ -1,0 +1,57 @@
+BRITANNIA 1066 / 不列颠1066
+v0.1.0 本地测试服（Windows、macOS、Linux）
+
+快速开始
+1. 先安装 Java 21（https://adoptium.net/temurin/releases/?version=21）。
+   Minecraft 客户端须为正版 Java Edition 1.21.4。
+2. 将本 ZIP 完整解压到一个全新的文件夹。
+3. Windows 双击 start-windows.bat。
+   macOS 双击 start-mac.command；也可在终端输入 bash + 空格，然后拖入该文件并回车。
+   Linux 终端运行 bash start-linux.sh。
+4. 首次启动自动从 Paper 官方下载固定 Minecraft 1.21.4 的稳定版服务端，
+   校验 SHA-256；下载的版本锁定到本地，不自动升级。
+   之后首次启动会展示 Minecraft EULA，阅读并自行决定是否输入 I AGREE。
+   只有这样才会写入 eula=true，未同意不会启动服务器。
+5. 看到控制台的 Done 后打开 Minecraft 1.21.4 -> 多人游戏 -> 直接连接：
+      127.0.0.1:25565
+6. 关闭服务器前，在服务端窗口输入 stop 并回车；不要直接强制结束进程。
+
+默认仅监听本机 127.0.0.1，不会自动开放公网或修改防火墙。
+这是本地体验版本，不是可以直接对外开放运营的服务器。
+
+体验指南
+ /realm help                     帮助
+ /realm list                     查看46个伯爵领及宫廷坐标
+ /realm where                    查看当前位置的封建层级
+ /realm origin c_london          登记出身（仅记录人物身份，不传送）
+ /realm profile                  查看金币、声望、头衔和任务
+ /realm economy                  查看当地人口与经济
+ /realm quest accept             在宫廷代表附近领取任务
+ /realm quest turnin             交付16个小麦
+ /realm petition c_london        获得足够声望和上级好感后申请册封
+ /realm castle pos1 / pos2       领主设置城堡的两个角
+ /realm castle create            领主划定城堡（最大128×128）
+ /realm guard spawn              领主部署原型卫兵
+ /realm guard on                 开启卫兵就地执法
+ /realm cabinet c_london         查看内阁
+
+地图：docs/map-preview.png（独立绘制近似行政区划，并非准确史实复刻）
+项目主页：https://github.com/Cucumber418/Britannia-1066
+
+排障
+- "Java not found" 或版本错误：安装 Java 21，重新打开终端。
+- Paper 自动下载失败：打开官方 https://papermc.io/downloads/paper ，
+  选择 Minecraft 1.21.4 的稳定版本，把下载的原始 Jar 改名为 paper.jar 放在本文件夹。
+  启动器将提示手动文件未被校验，确认来自官方来源后启动。
+- 正常启动后可以使用已经校验的本地 Paper JAR；Paper 首次初始化仍可能联网获取自己的依赖文件。
+- 端口已占用：关掉其他监听 TCP 25565 的 Minecraft 服务端；不要改防火墙。
+- 内存不足：默认最多 3GB Java 堆。可使用环境变量 BRITANNIA_RAM=2G 或 4G，
+  具体取决于系统和客户端剩余内存。建议保留足够的系统内存。
+- 日志报错：将 logs/latest.log 中相关报错发给开发者。
+- 自定义地形只会在新世界生成；已有世界请先备份，不要覆盖重要存档。
+- 当前玩家首次进入均在伦敦附近出生，选择出身暂不会移动玩家。
+- 默认铁傀儡卫兵是近距离执法原型，内阁职位、虚拟经济和NPC动态行为尚未达到正式版。
+- 本版本的插件已完成 GitHub Paper API 编译及 111 项核心测试，但实际服务器联机尚未验收。
+
+许可提示：分发包仅内含本项目原创插件和启动器，不包含商业 Minecraft 客户端、
+Java 安装器或 Paper 服务端二进制。Paper 由官方渠道按需下载。
