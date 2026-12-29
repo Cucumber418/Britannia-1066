@@ -1,0 +1,15 @@
+name: Britannia1066
+version: 0.1.0
+main: io.britannia1066.server.BritanniaPlugin
+api-version: '1.21'
+load: STARTUP
+description: Original medieval political sandbox prototype
+commands:
+  realm:
+    description: 不列颠领地与人物系统
+    usage: /realm help
+    aliases: [brit]
+permissions:
+  britannia.admin:
+    description: Configure prototype court NPCs
+    default: op

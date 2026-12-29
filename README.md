@@ -1,1 +1,90 @@
-# Britannia-1066
+# Britannia 1066 · 不列颠1066
+
+一个面向原版 Minecraft Java 客户端的原创中世纪封建社会模拟插件原型。初始版本范围为不列颠群岛，地图和行政层级是独立手绘的近似原型，**不是现有游戏地图或严格的1066年史实复刻**。
+
+![独立制作的原型区域示意图](docs/map-preview.png)
+
+## v0.1.0
+
+- 46个伯爵领、14个公国和4个王国级行政集合；马恩岛、奥克尼及赫布里底有独立区域。
+- 默认NPC持有全部头衔，帝国等级已预留但不设置虚构的1066年统一帝国。
+- 原创粗略岛屿地形生成器，带基础草地、矿石、树木和海域；尚非高精度GIS地形。
+- 冒险者档案：出身、金币、声望、所在地、头衔。
+- 地方宫廷代表、交付物资委托、NPC上级册封；真人领主可册封直属下一级。
+- 被剥夺者对新领主和上级产生负面好感；城堡旧授权及旧内阁、守卫指令失效。
+- 每个伯爵领只允许一个城堡矩形，最大128×128格，覆盖所有高度。城外自由建造，城堡内由领主授权。
+- 近距离卫兵执法：每伯爵领登记上限5名，只有真实在附近并看见违规者的现任卫兵才可阻止施工作业。
+- 后台抽象人口、粮食、木材、矿石和国库每5分钟推进一日；没有玩家在线时仍运行（服务端必须运行）。
+- 5个内阁职位可由玩家或NPC担任。
+- 拦截 PlayerTeleportEvent（包括常见传送命令、末影珍珠、传送门）；拦截常见传送物品。出生与死亡重生单独遵循原版生命周期，尚需实机测试。
+- 状态保存在插件目录 realm.properties，以临时文件替换方式保存。
+
+## 技术基线
+
+- Java 21
+- Paper **1.21.4**（固定开发目标，非最新版本声明）
+- Maven
+- 仅用于全新测试服务器；不要在含有重要建筑数据的原有世界上试装。
+
+## 构建
+
+```bash
+bash scripts/test-core.sh
+mvn -B package
+```
+
+编译产物：`target/britannia1066-0.1.0.jar`。GitHub Actions 自动执行纯 Java 核心测试及 Maven 打包，并上传 JAR 作为流水线产物。此项目源码首次交付时仅实际进行了核心测试，尚未在 Paper 中构建、启动及联机验证。
+
+## 全新测试服务器配置
+
+1. 准备安装 Java 21 的 Paper 1.21.4 测试服；通过 Paper 官方分发渠道下载服务器 JAR。
+2. 首次启动生成默认配置并正常关闭。**不要在已有世界上替换生成器。**
+3. 构建插件，将 JAR 放进 `plugins/`。
+4. 修改 `server.properties`：
+   ```ini
+   level-name=britannia
+   allow-nether=false
+   enable-command-block=false
+   ```
+5. 在 `bukkit.yml` 合并以下键（不要覆盖其他已有配置）：
+   ```yaml
+   settings:
+     allow-end: false
+   worlds:
+     britannia:
+       generator: Britannia1066
+   ```
+6. 启动新世界，用原版 1.21.4 客户端连接。默认初始出生位于原型伦敦附近；首次出身选择只登记人物籍贯，不会传送。
+7. 右键各伯爵领坐标处的宫廷代表，查看对话和任务；`/realm list` 显示坐标。如果测试服已有相同名字的世界，先备份并使用新的世界名、对应修改插件 config.yml。
+8. 测试服配置应保持 online-mode=true；实际开放前须完成 docs/acceptance.md 的多人安全验收。
+
+## 游戏指令
+
+| 命令 | 功能 |
+|---|---|
+| /realm list | 所有伯爵领及宫廷坐标 |
+| /realm where | 查看当前行政层级、持有人 |
+| /realm origin c_london | 选择出身，不移动位置 |
+| /realm profile | 人物金币、声望、头衔 |
+| /realm quest accept | 在当地宫廷代表10格内领任务 |
+| /realm quest turnin | 交付16小麦，得40金币、25声望 |
+| /realm petition c_london | 当地宫廷附近请求头衔；上级NPC需要功绩和好感 |
+| /realm grant c_london 玩家名 | 由直接上级真人领主册封 |
+| /realm castle pos1 / pos2 | 领主走到两个角并记录 |
+| /realm castle create | 创建或替换唯一城堡区 |
+| /realm castle allow 玩家名 | 授权城堡施工 |
+| /realm castle deny 玩家名 | 撤销城堡授权 |
+| /realm guard spawn | 部署铁傀儡原型卫兵 |
+| /realm guard on / off | 启用/关闭就地执法 |
+| /realm economy | 当前伯爵领的虚拟人口经济 |
+| /realm cabinet d_kent | 查看内阁 |
+| /realm appoint d_kent MILITARY 玩家名 | 任命内阁（可把玩家名替换为 NPC） |
+| /realm npc c_london | 管理员部署测试宫廷代表 |
+
+内阁职位枚举：DIPLOMACY（外交）、MILITARY（军事）、STEWARDSHIP（财政）、INTRIGUE（密探）、LEARNING（学识）。
+
+## 下一阶段
+
+详见 [验收与路线图](docs/acceptance.md)。
+
+这是可迭代的开发原型，不是可直接公开运营的生产版服务器。历史边界、人物姓名与领主的所有初始数据仍需史料校订；现有行政树是游戏化抽象。当前实际领地和法理领地尚未分离；NPC尚无自由婚姻、继承或战争模拟。实体卫兵没有巡逻路线或正式逮捕系统，玩家建筑产权审计、各地首次直接出生、完整地形生态及反外挂也在后续阶段。

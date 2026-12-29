@@ -1,0 +1,238 @@
+package io.britannia1066.core;
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+
+import static io.britannia1066.core.Geography.*;
+
+/** Server-thread-only game state; no Minecraft dependencies. */
+public final class Realm {
+    public record Profile(UUID id, String name, String origin, int coins, int prestige, String quest, long nextQuest) {}
+    public enum Office { DIPLOMACY, MILITARY, STEWARDSHIP, INTRIGUE, LEARNING }
+    public record Economy(int population,int food,int timber,int ore,int treasury,int days) {
+        public Economy nextDay() {
+            int farms=population*70/100,woods=population*15/100,mines=population*8/100;
+            int newFood=Math.max(0,Math.min(100_000,food+farms*2-population));
+            int pop=population;
+            if(newFood==0)pop=Math.max(20,population-Math.max(1,population/100));
+            else if(days%10==9 && newFood>population*3)pop=Math.min(5000,population+Math.max(1,population/200));
+            return new Economy(pop,newFood,Math.min(100_000,timber+woods),Math.min(100_000,ore+mines),Math.min(1_000_000,treasury+Math.max(1,population/15)),days+1);
+        }
+    }
+    public record Result(boolean ok,String message) {
+        static Result yes(String s){return new Result(true,s);}
+        static Result no(String s){return new Result(false,s);}
+    }
+    public record Castle(Rect bounds,Set<UUID> builders) {
+        public Castle { Objects.requireNonNull(bounds); builders=Set.copyOf(builders); }
+    }
+    private final Geography map;
+    private final Map<String,String> owners=new HashMap<>();
+    private final Map<UUID,Profile> players=new HashMap<>();
+    private final Map<String,Castle> castles=new HashMap<>();
+    private final Map<String,Integer> opinions=new HashMap<>();
+    private final Set<String> guardLaw=new HashSet<>();
+    private final Map<String,Economy> economies=new HashMap<>();
+    private final Map<String,String> offices=new HashMap<>();
+    private final Map<String,Set<UUID>> guards=new HashMap<>();
+    public Realm(Geography geo) {
+        map=geo; for(String id:map.titles().keySet())owners.put(id,"npc:"+id);
+        for(County c:map.counties()){
+            int pop=120+Math.floorMod(c.id().hashCode(),181);
+            economies.put(c.id(),new Economy(pop,pop*3,30,10,0,0));
+        }
+    }
+    public Geography geography(){return map;}
+    public static String actor(UUID id){return "player:"+id;}
+    public String owner(String title){return owners.get(title);}
+    public boolean isLord(UUID p,String title){return actor(p).equals(owner(title));}
+    public Profile profile(UUID p){return players.get(p);}
+    public Castle castle(String county){return castles.get(county);}
+    public Economy economy(String county){return economies.get(county);}
+    public void advanceDay(){economies.replaceAll((id,e)->e.nextDay());}
+    public String office(String title,Office office){return offices.getOrDefault(title+"."+office.name(),"npc");}
+    public Result appoint(UUID lord,String title,Office office,UUID target){
+        if(!isLord(lord,title))return Result.no("仅头衔持有人可任命内阁");
+        if(target!=null&&(players.get(target)==null||players.get(target).origin().isEmpty()))return Result.no("目标尚未成为冒险者");
+        offices.put(title+"."+office.name(),target==null?"npc":actor(target));
+        return Result.yes("内阁任命完成");
+    }
+    public String actorName(String actor){
+        if(actor.equals("npc"))return "NPC";
+        if(actor.startsWith("npc:"))return map.title(actor.substring(4)).rulerName();
+        Profile p=players.get(UUID.fromString(actor.substring(7)));
+        return p==null?actor:p.name();
+    }
+    public int guardCount(String county){return guards.getOrDefault(county,Set.of()).size();}
+    public boolean isGuard(String county,UUID guard){return guards.getOrDefault(county,Set.of()).contains(guard);}
+    public boolean addGuard(UUID lord,String county,UUID guard){
+        if(!isLord(lord,county)||map.county(county)==null||guardCount(county)>=5)return false;
+        return guards.computeIfAbsent(county,k->new HashSet<>()).add(guard);
+    }
+    public void removeGuard(String county,UUID guard){Set<UUID> set=guards.get(county);if(set!=null)set.remove(guard);}
+    public boolean guardLaw(String county){return guardLaw.contains(county);}
+    public Map<String,Castle> castles(){return Collections.unmodifiableMap(castles);}
+    public int opinion(String from,String to){return opinions.getOrDefault(from+"|"+to,0);}
+    public List<String> holdings(UUID p){
+        return map.titles().keySet().stream().filter(t->isLord(p,t)).toList();
+    }
+    public String displayOwner(String title) {
+        String id=owner(title); if(id==null)return "无";
+        if(id.startsWith("npc:"))return map.title(id.substring(4)).rulerName()+" [NPC]";
+        Profile p=players.get(UUID.fromString(id.substring(7)));
+        return p==null?id:p.name();
+    }
+    public Profile register(UUID id,String name){
+        Profile p=players.get(id);
+        if(p==null)p=new Profile(id,name,"",0,0,"",0);
+        else p=new Profile(id,name,p.origin(),p.coins(),p.prestige(),p.quest(),p.nextQuest());
+        players.put(id,p);return p;
+    }
+    public Result chooseOrigin(UUID id,String county) {
+        Profile p=players.get(id);
+        if(p==null)return Result.no("缺少人物档案");
+        if(map.county(county)==null)return Result.no("未知伯爵领");
+        if(!p.origin().isEmpty())return Result.no("你已选择出身地");
+        players.put(id,new Profile(id,p.name(),county,p.coins(),p.prestige(),p.quest(),p.nextQuest()));
+        return Result.yes("你成为 "+map.title(county).name()+" 的冒险者。出身不会移动你的位置。");
+    }
+    public Result acceptQuest(UUID id,String county,long now){
+        Profile p=players.get(id);
+        if(p==null||p.origin().isEmpty())return Result.no("先选择出身地");
+        if(map.county(county)==null)return Result.no("必须在伯爵领陆地内");
+        if(!p.quest().isEmpty())return Result.no("已有委托："+map.title(p.quest()).name());
+        if(now<p.nextQuest())return Result.no("暂时没有新委托");
+        players.put(id,new Profile(id,p.name(),p.origin(),p.coins(),p.prestige(),county,p.nextQuest()));
+        return Result.yes("委托：向当地领主交付16个小麦。奖励40金币、25声望。");
+    }
+    public Result completeQuest(UUID id,String county,long now){
+        Profile p=players.get(id);
+        if(p==null||!county.equals(p.quest()))return Result.no("这不是你的委托所在地");
+        if(now<p.nextQuest())return Result.no("委托冷却中");
+        players.put(id,new Profile(id,p.name(),p.origin(),p.coins()+40,p.prestige()+25,"",now+60_000));
+        adjust(owner(county), actor(id), 5);
+        String parent=map.title(county).parent();if(parent!=null)adjust(owner(parent),actor(id),3);
+        return Result.yes("委托完成：+40金币、+25声望、当地贵族好感提升。");
+    }
+    private void adjust(String from,String to,int delta){
+        if(from==null||to==null)return;
+        opinions.put(from+"|"+to,Math.max(-100,Math.min(100,opinion(from,to)+delta)));
+    }
+    public Result petition(UUID player,String title) {
+        Profile p=players.get(player);Title t=map.title(title);
+        if(p==null||p.origin().isEmpty()||t==null||t.parent()==null)return Result.no("该头衔不接受此类册封申请");
+        if(isLord(player,title))return Result.no("你已持有此头衔");
+        String superior=owner(t.parent());
+        if(!superior.startsWith("npc:"))return Result.no("上级由玩家担任：请当面协商，由该玩家执行册封");
+        if(!owner(title).startsWith("npc:"))return Result.no("NPC不会自动剥夺真人玩家的头衔");
+        int prestige=switch(t.rank()){case COUNTY->100;case DUCHY->400;default->1000;};
+        if(p.prestige()<prestige || opinion(superior,actor(player))<10)
+            return Result.no("需要至少 "+prestige+" 声望、上级好感 +10；当前 "+p.prestige()+" / "+opinion(superior,actor(player)));
+        transfer(superior,title,player);
+        return Result.yes("上级领主批准册封："+t.name()+"。原持有人被剥夺头衔。");
+    }
+    public Result grant(UUID superior,String title,UUID target){
+        Title t=map.title(title); Profile p=players.get(target);
+        if(t==null||t.parent()==null||!isLord(superior,t.parent()))return Result.no("只有直接上级持有人可册封");
+        if(p==null||p.origin().isEmpty())return Result.no("目标尚未成为冒险者");
+        if(isLord(target,title))return Result.no("目标已持有头衔");
+        transfer(actor(superior),title,target);return Result.yes("已册封 "+p.name()+" 为 "+t.name()+" 的领主");
+    }
+    private void transfer(String superior,String title,UUID player) {
+        String former=owner(title),next=actor(player);
+        owners.put(title,next);
+        // Ownership-specific access never leaks across a succession.
+        Castle old=castles.get(title);
+        if(old!=null)castles.put(title,new Castle(old.bounds(),Set.of()));
+        guardLaw.remove(title);guards.remove(title);for(Office office:Office.values())offices.remove(title+"."+office.name());
+        adjust(former,superior,-50);adjust(former,next,-60);
+    }
+    public Result defineCastle(UUID lord,String county,Rect bounds){
+        if(!isLord(lord,county)||map.county(county)==null)return Result.no("你不是该伯爵领的持有人");
+        if(!map.containsCounty(county,bounds))return Result.no("城堡须完全位于本伯爵领，且长宽不超过128格");
+        Castle old=castles.get(county);
+        castles.put(county,new Castle(bounds,old==null?Set.of():old.builders()));
+        return Result.yes("城堡保护区已设置（覆盖全高度）");
+    }
+    public Result allowBuilder(UUID lord,String county,UUID target,boolean allow){
+        if(!isLord(lord,county))return Result.no("你不是该伯爵领的持有人");
+        Castle c=castles.get(county);if(c==null)return Result.no("尚未划定城堡");
+        Set<UUID> b=new HashSet<>(c.builders());
+        if(allow)b.add(target);else b.remove(target);
+        castles.put(county,new Castle(c.bounds(),b));
+        return Result.yes(allow?"已授权建设":"已撤销授权");
+    }
+    public boolean canBuild(UUID player,int x,int z){
+        County county=map.countyAt(x,z);
+        if(county==null)return true;
+        Castle c=castles.get(county.id());
+        return c==null||!c.bounds().contains(x,z)||isLord(player,county.id())||c.builders().contains(player);
+    }
+    public boolean protectedBlock(int x,int z){
+        County c=map.countyAt(x,z);if(c==null)return false;
+        Castle castle=castles.get(c.id());return castle!=null&&castle.bounds().contains(x,z);
+    }
+    public Result toggleGuardLaw(UUID lord,String county,boolean enabled){
+        if(!isLord(lord,county)||map.county(county)==null)return Result.no("仅本地领主可下令");
+        if(enabled)guardLaw.add(county);else guardLaw.remove(county);
+        return Result.yes(enabled?"卫兵就地执法已开启":"卫兵就地执法已关闭");
+    }
+    public void save(Path path)throws IOException{
+        Properties prop=new Properties();
+        owners.forEach((k,v)->prop.setProperty("owner."+k,v));
+        for(Profile p:players.values()){
+            String pre="player."+p.id()+".";
+            prop.setProperty(pre+"name",p.name());prop.setProperty(pre+"origin",p.origin());
+            prop.setProperty(pre+"coins",String.valueOf(p.coins()));prop.setProperty(pre+"prestige",String.valueOf(p.prestige()));
+            prop.setProperty(pre+"quest",p.quest());prop.setProperty(pre+"nextQuest",String.valueOf(p.nextQuest()));
+        }
+        castles.forEach((id,c)->{Rect r=c.bounds();prop.setProperty("castle."+id,r.x1()+","+r.z1()+","+r.x2()+","+r.z2());
+            prop.setProperty("builders."+id,String.join(",",c.builders().stream().map(UUID::toString).toList()));});
+        opinions.forEach((k,v)->prop.setProperty("opinion."+k,String.valueOf(v)));
+        prop.setProperty("guardLaw",String.join(",",guardLaw));
+        economies.forEach((id,e)->prop.setProperty("economy."+id,e.population()+","+e.food()+","+e.timber()+","+e.ore()+","+e.treasury()+","+e.days()));
+        offices.forEach((id,actor)->prop.setProperty("office."+id,actor));
+        guards.forEach((id,set)->prop.setProperty("guards."+id,String.join(",",set.stream().map(UUID::toString).toList())));
+        Path parent=path.toAbsolutePath().getParent();Files.createDirectories(parent);
+        Path tmp=Files.createTempFile(parent,"realm-",".tmp");
+        try{
+            try(OutputStream out=Files.newOutputStream(tmp)){prop.store(out,"Britannia1066 state");}
+            try{Files.move(tmp,path,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}
+            catch(AtomicMoveNotSupportedException e){Files.move(tmp,path,StandardCopyOption.REPLACE_EXISTING);}
+        }finally{Files.deleteIfExists(tmp);}
+    }
+    public static Realm load(Geography map,Path path)throws IOException{
+        Realm r=new Realm(map);if(!Files.exists(path))return r;
+        Properties p=new Properties();try(InputStream in=Files.newInputStream(path)){p.load(in);}
+        for(String id:map.titles().keySet())r.owners.put(id,p.getProperty("owner."+id,r.owner(id)));
+        for(String k:p.stringPropertyNames()){
+            if(k.startsWith("player.")&&k.endsWith(".name")){
+                UUID id=UUID.fromString(k.split("\\.")[1]);String pre="player."+id+".";
+                r.players.put(id,new Profile(id,p.getProperty(k),p.getProperty(pre+"origin",""),
+                    Integer.parseInt(p.getProperty(pre+"coins","0")),Integer.parseInt(p.getProperty(pre+"prestige","0")),
+                    p.getProperty(pre+"quest",""),Long.parseLong(p.getProperty(pre+"nextQuest","0"))));
+            }else if(k.startsWith("castle.")){
+                String id=k.substring(7);String[] a=p.getProperty(k).split(",");
+                Rect rect=new Rect(Integer.parseInt(a[0]),Integer.parseInt(a[1]),Integer.parseInt(a[2]),Integer.parseInt(a[3]));
+                Set<UUID> b=new HashSet<>();String builders=p.getProperty("builders."+id,"");
+                if(!builders.isEmpty())for(String u:builders.split(","))b.add(UUID.fromString(u));
+                if(!map.containsCounty(id,rect))throw new IOException("Invalid saved castle "+id);
+                r.castles.put(id,new Castle(rect,b));
+            }else if(k.startsWith("economy.")){
+                String id=k.substring(8);int[] a=Arrays.stream(p.getProperty(k).split(",")).mapToInt(Integer::parseInt).toArray();
+                r.economies.put(id,new Economy(a[0],a[1],a[2],a[3],a[4],a[5]));
+            }else if(k.startsWith("office.")){
+                r.offices.put(k.substring(7),p.getProperty(k));
+            }else if(k.startsWith("guards.")){
+                Set<UUID> ids=new HashSet<>();String value=p.getProperty(k);
+                if(!value.isEmpty())for(String id:value.split(","))ids.add(UUID.fromString(id));
+                r.guards.put(k.substring(7),ids);
+            }else if(k.startsWith("opinion.")){
+                r.opinions.put(k.substring(8),Integer.parseInt(p.getProperty(k)));
+            }
+        }
+        String laws=p.getProperty("guardLaw","");if(!laws.isEmpty())r.guardLaw.addAll(List.of(laws.split(",")));
+        return r;
+    }
+}
