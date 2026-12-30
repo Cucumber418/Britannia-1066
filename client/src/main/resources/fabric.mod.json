@@ -5,6 +5,18 @@
   "name": "Britannia 1066",
   "description": "Required integrated medieval interface: realm, residents, construction, court, treasury, atlas and HUD.",
   "environment": "client",
-  "entrypoints": { "client": ["io.britannia1066.client.AtlasClient"] },
-  "depends": { "fabricloader": ">=0.16.10", "minecraft": "1.21.4", "java": ">=21", "fabric-api": "*" }
+  "entrypoints": {
+    "client": [
+      "io.britannia1066.client.AtlasClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "minecraft": "1.21.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "mixins": [
+    "britannia_atlas.mixins.json"
+  ]
 }

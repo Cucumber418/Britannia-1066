@@ -9,7 +9,7 @@ public final class Workplaces {
     public record Anchor(String id,Construction.Type type,int x,int y,int z,int rx,int rz){
         String encode(){return type+","+x+","+y+","+z+","+rx+","+rz;}
         static Anchor decode(String id,String value){String[] a=value.split(",");return new Anchor(id,Construction.Type.valueOf(a[0]),Integer.parseInt(a[1]),Integer.parseInt(a[2]),Integer.parseInt(a[3]),Integer.parseInt(a[4]),Integer.parseInt(a[5]));}
-        public Construction.Building building(){return new Construction.Building(id,type,type.label+"（初始）",x,y,z,rx,rz,0,0,1);}
+        public Construction.Building building(){return new Construction.Building(id,type,type.label+"（初始）",x,y,z,rx,rz,0,0,type==Construction.Type.STOREHOUSE?0:1);}
     }
     public record Zone(int x1,int z1,int x2,int z2){
         public Zone{if(x1>x2||z1>z2)throw new IllegalArgumentException();}

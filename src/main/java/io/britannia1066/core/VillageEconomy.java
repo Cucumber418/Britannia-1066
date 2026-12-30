@@ -45,6 +45,9 @@ public final class VillageEconomy {
     public Workplaces workplaces(){return workplaces;}
     private final Map<String,Village> villages=new LinkedHashMap<>();
     private final Map<String,Site> sites=new LinkedHashMap<>();
+    private final Set<String> physicallyLoaded=new HashSet<>();
+    public void unload(String id){physicallyLoaded.remove(id);}
+    public void physicalFood(String id,int food){Village v=village(id);if(v==null)return;physicallyLoaded.add(id);villages.put(id,new Village(v.population(),v.houses(),v.beds(),v.plots(),Math.max(0,food),v.production(),v.days(),v.harvests(),v.trades(),v.revenueCents()));}
     private int nextVillage=1;
     private final Map<String,Treasury> treasuries=new LinkedHashMap<>();
     public VillageEconomy(Geography map){
@@ -143,9 +146,15 @@ public final class VillageEconomy {
     }
     public void advanceDay(){
         for(String id:villages.keySet()){
-            Residents.Output work=workforce(id);Village v=village(id).day(work.food(),storage(id));
-            // The simulated economy earns activity value from crops plus subsistence/crafts, not from compulsory player wallet deductions.
-            long tax=tax(id,v.production()+work.market()+work.craft()+work.ore()+work.timber());
+            Residents.Output work=workforce(id);Village prior=village(id);boolean physical=physicallyLoaded.contains(id);Village v;
+            if(physical){
+                // Actual residents eat physical inventory items. The daily simulation must not consume
+                // a second imaginary ration or kill them again. Keep growth limited by beds and food.
+                int population=prior.population(),make=Math.min(prior.plots()*2,work.food());
+                if(population<prior.capacity()&&make>=prior.consumption()&&prior.food()>=Math.max(6,population*4))population++;
+                v=new Village(population,prior.houses(),prior.beds(),prior.plots(),prior.food(),make,prior.days()+1,prior.harvests(),prior.trades(),prior.revenueCents());
+            }else v=prior.day(work.food(),storage(id));
+            long tax=physical?0:tax(id,v.production()+work.market()+work.craft()+work.ore()+work.timber());
             villages.put(id,new Village(v.population(),v.houses(),v.beds(),v.plots(),v.food(),v.production(),v.days(),v.harvests(),v.trades(),v.revenueCents()+tax));reconcile(id);
         }
     }

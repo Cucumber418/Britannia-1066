@@ -58,8 +58,8 @@ final class ResidentService implements Listener {
     void sync(){
         World w=world();if(w==null)return;
         for(Site s:realm.villages().sites()){
-            if(!loaded(w,s))continue;
-            ensureBase(w,s);realm.villages().reconcile(s.id());
+            if(!loaded(w,s)){realm.villages().unload(s.id());continue;}
+            ensureBase(w,s);realm.villages().reconcile(s.id());realm.villages().physicalFood(s.id(),physicalFood(w,s));
             List<Person> roster=realm.villages().residents().people(s.id(),realm.villages().village(s.id()).population());
             Map<Integer,Villager> found=new HashMap<>();List<Villager> old=new ArrayList<>();
             for(Villager v:entities(w,s)){
@@ -113,7 +113,7 @@ final class ResidentService implements Listener {
     private Location destination(World w,Site s,Person p,Agent a,String phase){
         if(phase.equals("rest")){
             List<Location> beds=villages.beds(s.id());
-            if(!beds.isEmpty()){var roster=realm.villages().residents().people(s.id(),realm.villages().village(s.id()).population());int index=roster.indexOf(p);
+            if(!beds.isEmpty()){var roster=realm.villages().residents().people(s.id(),realm.villages().village(s.id()).population());int index=-1;for(int i=0;i<roster.size();i++)if(roster.get(i).slot()==p.slot()){index=i;break;}
                 if(index>=0&&index<beds.size())return beds.get(index).clone().add(.5,0,.5);}
             return safe(w,s,s.x()-2+p.slot()%5,s.z()-4);
         }
@@ -139,7 +139,7 @@ final class ResidentService implements Listener {
             long time=w.getTime();boolean night=time>=12500&&time<23000;
             if(p.stamina()<=22)a.resting=true;if(a.resting&&p.stamina()>=90)a.resting=false;
             var work=realm.villages().workplace(p);
-            boolean needsFood=p.hunger()<=45,rest=night||a.resting;
+            boolean needsFood=p.hunger()<=45,rest=(night&&p.job()!=Job.GUARD)||a.resting;
             // Miners must physically ascend the ladder before going to meals, beds or a chest.
             if(work!=null&&work.type()==Construction.Type.MINE&&insideMine(v,work)&&(needsFood||rest||a.delivery||toolInPack(p,Job.MINER)==null)){
                 climbMine(v,work,work.y()+1.15);duty(p,"沿矿井梯子返回地面");continue;
@@ -220,7 +220,7 @@ final class ResidentService implements Listener {
         Material tool=toolInPack(p,Job.GUARD);if(tool==null)return;
         LivingEntity target=v.getNearbyEntities(18,8,18).stream().filter(e->e instanceof Monster||e instanceof Player q&&validPlayer(s,q)).filter(e->Math.abs(e.getLocation().getX()-s.x())<R&&Math.abs(e.getLocation().getZ()-s.z())<R).map(e->(LivingEntity)e).min(Comparator.comparingDouble(e->e.getLocation().distanceSquared(v.getLocation()))).orElse(null);
         Agent agent=agents.get(v.getUniqueId());
-        if(target==null){if(agent.target==null||agent.step%8==0){agent.target=destination(v.getWorld(),s,p,agent,"work");if(agent.target!=null)v.getPathfinder().moveTo(agent.target,1.0);}duty(p,"巡逻 · "+realm.villages().workplaces().mode(s.id()).label);return;}
+        if(target==null){if(agent.target==null||agent.step%8==0){agent.target=destination(v.getWorld(),s,p,agent,"work");if(agent.target!=null)v.getPathfinder().moveTo(agent.target,1.0);}if(agent.step%8==0)people().energy(p,-1);duty(p,"巡逻 · "+realm.villages().workplaces().mode(s.id()).label);return;}
         double d=v.getLocation().distanceSquared(target.getLocation());boolean bow=tool==Material.BOW;
         if(bow&&people().pack(p).count("ARROW")==0){fetchWork(v.getWorld(),s,v,p,work,Material.ARROW,16);return;}
         if(v.hasLineOfSight(target)&&d<=(bow?144:6)){
@@ -416,8 +416,7 @@ final class ResidentService implements Listener {
         duty(p,"仓库已满或缺失");return false;
     }
     private boolean deliverWork(World w,Site s,Villager v,Person p,Construction.Building b){
-        if(!hasHauler(s))return depositCentral(w,s,v,p,1,true);
-        Block local=workChest(w,s,b);if(local==null){duty(p,"岗位缺少物资箱");return false;}
+        Block local=workChest(w,s,b);if(local==null){if(!hasHauler(s))return depositCentral(w,s,v,p,1,true);duty(p,"岗位缺少物资箱");return false;}
         return unload(v,p,local,1,true);
     }
     private static boolean requiresTool(Job job){return job==Job.GUARD||job==Job.WOODCUTTER||job==Job.MINER;}
@@ -459,7 +458,7 @@ final class ResidentService implements Listener {
         double speed=.82+p.aptitude(Job.HAULER)/100.0*.65;Backpack bag=people().pack(p);
         if(!bag.empty()){
             Construction.Building dest=a.haulDestination.isEmpty()?null:realm.villages().building(s.id(),a.haulDestination);
-            if(dest!=null){Block box=workChest(w,s,dest);if(box==null){a.haulDestination="";return;}
+            if(dest!=null){Block box=workChest(w,s,dest);if(box==null||bag.contents().stream().noneMatch(t->room(storage(box),Material.valueOf(t.material()))>0)){a.haulDestination="";return;}
                 if(unload(v,p,box,speed,false)){a.haulDestination="";people().energy(p,-1);}return;}
             if(depositCentral(w,s,v,p,speed))people().energy(p,-1);return;
         }
@@ -482,6 +481,13 @@ final class ResidentService implements Listener {
             }
         }
         duty(p,"仓储 · 等待配送任务");
+    }
+    private int physicalFood(World w,Site s){
+        Set<Block> boxes=new HashSet<>(stores(w,s));for(var b:realm.villages().buildings(s.id()))if(b.type()==Construction.Type.FARM){Block box=workChest(w,s,b);if(box!=null)boxes.add(box);}
+        int total=0;for(Block box:boxes){Inventory inv=storage(box);if(inv==null)continue;
+            for(Material m:List.of(Material.BREAD,Material.BAKED_POTATO,Material.COOKED_BEEF,Material.COOKED_PORKCHOP,Material.COOKED_CHICKEN,Material.APPLE,Material.CARROT,Material.POTATO,Material.BEETROOT))total+=CharterService.count(inv,m);
+            total+=CharterService.count(inv,Material.WHEAT)/3;
+        }return total;
     }
     private boolean eat(World w,Site s,Villager v,Person p){
         Backpack bag=people().pack(p);Map<Material,Integer> food=new LinkedHashMap<>();
@@ -523,10 +529,11 @@ final class ResidentService implements Listener {
     private void moveLadder(Villager v,Construction.Building b,double goalY){
         Location l=v.getLocation();double x=b.x()-.5,z=b.z()+.5;double dx=x-l.getX(),dz=z-l.getZ();
         if(l.getY()>=b.y()+.8&&goalY>=b.y()+.8){Agent a=agents.get(v.getUniqueId());if(a!=null)a.climbGoal=Double.NaN;v.getPathfinder().moveTo(new Location(v.getWorld(),b.x()+.5,b.y()+1,b.z()+2.5),1);return;}
-        if(l.getY()>=b.y()+.8&&Math.hypot(dx,dz)>0.75){if(v.getTicksLived()%10==0)v.getPathfinder().moveTo(new Location(v.getWorld(),x,b.y()+1,z),1);return;}
+        if(l.getY()>=b.y()+.8&&Math.hypot(dx,dz)>1.65){if(v.getTicksLived()%10==0)v.getPathfinder().moveTo(new Location(v.getWorld(),x-1,b.y()+1,z),1);return;}
         if(Math.abs(l.getY()-goalY)<.18){Agent a=agents.get(v.getUniqueId());if(a!=null)a.climbGoal=Double.NaN;return;}
         v.getPathfinder().stopPathfinding();double dy=goalY-l.getY();
         if(Math.hypot(dx,dz)>1.9)return; // no teleport or movement outside shaft
+        if(l.getY()<b.y()-.2){int yy=l.getBlockY();boolean ladder=false;for(int i=-1;i<=2;i++)if(v.getWorld().getBlockAt(b.x()-1,yy+i,b.z()).getType()==Material.LADDER){ladder=true;break;}if(!ladder)return;}
         v.setVelocity(new org.bukkit.util.Vector(Math.max(-.15,Math.min(.15,dx*.3)),Math.max(-.13,Math.min(.17,dy*.16)),Math.max(-.15,Math.min(.15,dz*.3))));
     }
     private void mine(World w,Site s,Villager v,Person p,Construction.Building b,Agent a){

@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "io.britannia1066.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["RegionalMusicMixin"],
+  "injectors": {"defaultRequire": 1}
+}

@@ -51,6 +51,9 @@ public final class CoreTests {
         queue.replace(c,order.step());Properties cp=new Properties();queue.save(cp);Construction cq=new Construction();cq.load(cp);check(cq.current(c).progress()==1&&cq.current(c).style()==Construction.Style.STONE,"construction persistence");
 
         var ve=new VillageEconomy(g);String kingdom=g.title(d).parent();
+        VillageEconomy physicalModel=new VillageEconomy(g);int beforePhysical=physicalModel.village(c).population();physicalModel.physicalFood(c,0);physicalModel.advanceDay();
+        check(physicalModel.village(c).population()==beforePhysical&&physicalModel.village(c).food()==0,"loaded village does not double-consume abstract food or kill residents");
+        physicalModel.unload(c);physicalModel.advanceDay();check(physicalModel.village(c).food()>=0,"unloaded daily model resumes");
         var londonPlan=g.layout(c);
         int initialPop=ve.village(c).population(),initialFood=ve.village(c).food();
         check(initialPop==londonPlan.population()&&ve.village(c).capacity()==londonPlan.beds()&&ve.village(c).plots()==londonPlan.plots(),"initial economy uses physical buildings and fields");

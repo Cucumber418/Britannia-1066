@@ -71,7 +71,7 @@ final class CompactScreen extends Screen {
         text(g,bool(data,"manager")?"岗位 · 空缺/总数":"岗位 · 查看适性",8,y,jw,GOLD);
         int j=0;for(JsonElement e:arr("jobs")){JsonObject r=e.getAsJsonObject();int x=8+(j%jobCols)*(jobW+4),yy=y+12+j/jobCols*21;boolean current=bool(r,"current"),manager=bool(data,"manager")&&bool(r,"available"),hover=mx>=x&&mx<x+jobW&&my>=yy&&my<yy+19;
             panel(g,x,yy,jobW,19,current?0xff395440:hover&&manager?0xff39473b:PANEL,current?GREEN:EDGE);
-            g.drawItem(stack(RealmClient.str(r,"material")),x+1,yy+1);text(g,RealmClient.str(r,"name")+" "+RealmClient.num(r,"aptitude")+(current?" ✓":""),x+19,yy+5,jobW-21,current?GREEN:bool(r,"available")?INK:DIM);
+            g.drawItem(stack(RealmClient.str(r,"material")),x+1,yy+1);text(g,RealmClient.str(r,"name")+" "+RealmClient.num(r,"aptitude")+(current?" ✓":" /"+RealmClient.num(r,"vacancy")),x+19,yy+5,jobW-21,current?GREEN:bool(r,"available")?INK:DIM);
             if(hover)tip=RealmClient.str(r,"name")+" · 适性 "+RealmClient.num(r,"aptitude")+" · 可选 "+RealmClient.num(r,"vacancy")+"/"+RealmClient.num(r,"total")+(bool(r,"available")?"":" · 无空缺");
             if(manager)hits.add(new Hit(x,yy,jobW,19,()->RealmClient.click(token(),RealmClient.num(r,"slot"))));j++;
         }

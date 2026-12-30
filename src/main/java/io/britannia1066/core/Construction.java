@@ -39,7 +39,7 @@ public final class Construction {
             case GRANARY->"粮食储存上限 +"+level*48;
             case WORKSHOP->"建造工岗位 "+level+" · 施工效率提升";
             case SMITHY->"矿石与工艺产出 +"+(level-1)*15+"%";
-            case STOREHOUSE->"搬运工岗位 "+level;
+            case STOREHOUSE->"搬运工岗位 "+Math.max(1,level);
             case MARKET->"交易产出 +"+(level-1)*15+"%";
             case GUARDHOUSE->"卫兵岗位 "+level+" · 攻击 +"+(level-1)+" 点";case WOODCAMP->"伐木工岗位 "+level;case MINE->"矿工岗位 "+level+" · 3×3 竖井";case WALL,WALL_NS->"墙体高度 "+(level+2)+" 格";
         };}
