@@ -54,7 +54,7 @@ final class RealmClient {
                 ctx.client().execute(()->{
                     try{
                         switch(str(msg,"type")){
-                            case "ack" -> ready=num(msg,"protocol")==12;
+                            case "ack" -> ready=num(msg,"protocol")==13;
                             case "hud" -> hud=msg;
                             case "menu" -> {
                                 if(ctx.client().currentScreen instanceof RealmScreen s&&s.same(msg))s.update(msg);
@@ -74,7 +74,7 @@ final class RealmClient {
         KeyBinding key=overviewKey=KeyBindingHelper.registerKeyBinding(new KeyBinding("key.britannia_atlas.realm_overview",InputUtil.Type.KEYSYM,GLFW.GLFW_KEY_O,"category.britannia_atlas"));
         ClientTickEvents.END_CLIENT_TICK.register(client->{
             if(client.player==null)return;
-            if(!ready&&++ticks%15==0&&ClientPlayNetworking.canSend(REQ))send(new byte[]{0,12});
+            if(!ready&&++ticks%15==0&&ClientPlayNetworking.canSend(REQ))send(new byte[]{0,13});
             while(key.wasPressed()){if(ready&&client.currentScreen==null)send(new byte[]{3});}
         });
         HudRenderCallback.EVENT.register((context,tickCounter)->renderHud(context));
@@ -86,7 +86,8 @@ final class RealmClient {
     static void refresh(int token){send(ByteBuffer.allocate(5).put((byte)4).putInt(token).array());}
     static void found(int token,String name){byte[] a=name.getBytes(StandardCharsets.UTF_8);if(a.length<=80)send(ByteBuffer.allocate(5+a.length).put((byte)5).putInt(token).put(a).array());}
     static void birth(String id){byte[] a=id.getBytes(StandardCharsets.UTF_8);if(a.length<=64)send(ByteBuffer.allocate(1+a.length).put((byte)6).put(a).array());}
-    static void build(int token,int x,int z,int type,int style,boolean manual){send(ByteBuffer.allocate(15).put((byte)(manual?9:8)).putInt(token).putInt(x).putInt(z).put((byte)type).put((byte)style).array());}
+    static void build(int token,int x,int z,int type,int style,int rotation,int rx,int rz,boolean manual){build(token,x,z,type,style,rotation,rx,rz,manual?9:8);}
+    static void build(int token,int x,int z,int type,int style,int rotation,int rx,int rz,int opcode){send(ByteBuffer.allocate(18).put((byte)opcode).putInt(token).putInt(x).putInt(z).put((byte)type).put((byte)style).put((byte)rotation).put((byte)rx).put((byte)rz).array());}
     static void saveFlag(int token,String design){byte[] a=design.getBytes(StandardCharsets.UTF_8);if(a.length<=32)send(ByteBuffer.allocate(5+a.length).put((byte)7).putInt(token).put(a).array());}
     static String str(JsonObject o,String k){try{return o.get(k).getAsString();}catch(Exception e){return "";}}
     static int num(JsonObject o,String k){try{return o.get(k).getAsInt();}catch(Exception e){return 0;}}
@@ -98,5 +99,12 @@ final class RealmClient {
         String area=str(hud,"area");int mapSize=Math.min(88,Math.min(w/4,client.getWindow().getScaledHeight()/3));int margin=mapSize>=37?mapSize+15:6;int sw=Math.min(w-margin-6,tr.getWidth(area)+16);int start=Math.max(margin,mid-sw/2);
         c.fill(start,StatusBar.HEIGHT+2,start+sw,StatusBar.HEIGHT+15,0xc9212b22);
         c.drawCenteredTextWithShadow(tr,tr.trimToWidth(area,Math.max(1,sw-8)),start+sw/2,StatusBar.HEIGHT+4,0xffd0c6a8);
+        String construction=str(hud,"construction");
+        if(!construction.isBlank()&&w-margin>40){
+            int bw=Math.min(w-margin-8,Math.max(90,Math.min(245,tr.getWidth(construction)+16))),x=Math.max(margin,mid-bw/2),y=StatusBar.HEIGHT+18;
+            c.fill(x,y,x+bw,y+20,0xe3243126);c.drawBorder(x,y,bw,20,0xff9b865e);
+            c.drawCenteredTextWithShadow(tr,tr.trimToWidth(construction,bw-8),x+bw/2,y+3,0xffedd2a0);
+            c.fill(x+4,y+15,x+bw-4,y+17,0xff182318);c.fill(x+4,y+15,x+4+(bw-8)*Math.min(100,num(hud,"constructionPct"))/100,y+17,0xff8ec174);
+        }
     }
 }

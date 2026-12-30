@@ -1,5 +1,5 @@
 settings:
   allow-end: false
 worlds:
-  britannia_builders:
+  britannia_castles:
     generator: Britannia1066

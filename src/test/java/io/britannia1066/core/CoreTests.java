@@ -11,7 +11,7 @@ public final class CoreTests {
         Geography g=new Geography();Realm r=new Realm(g);
         UUID a=UUID.randomUUID(),b=UUID.randomUUID();
         r.register(a,"Alice");r.register(b,"Bob");
-        String c="c_london",d="d_kent";
+        String c="c_durham",d="d_northumbria";
         check(g.counties().size()==46,"county count");
         check(g.settlements().size()>g.counties().size()*2,"scattered secondary settlements");
         for(var site:g.settlements())check(g.countyAt(site.x(),site.z()).id().equals(site.county())&&g.settlementAt(site.x(),site.z()).id().equals(site.id()),"village geographical ownership "+site.id());
@@ -60,14 +60,26 @@ public final class CoreTests {
         check(!Construction.cost(Construction.Type.COTTAGE,Construction.Style.TIMBER).equals(Construction.cost(Construction.Type.COTTAGE,Construction.Style.THATCH)),"distinct style requirements");
         queue.replace(c,order.step());Properties cp=new Properties();queue.save(cp);Construction cq=new Construction();cq.load(cp);check(cq.current(c).progress()==1&&cq.current(c).style()==Construction.Style.STONE,"construction persistence");
 
+        check(g.title("c_wessex").parent().equals("k_england")&&g.capital("k_england").equals("c_wessex"),"royal county belongs directly to the kingdom");
+        check(!r.exists("k_england")&&!r.exists("d_kent")&&r.owner("c_york").equals(r.owner(d))&&r.owner("c_wessex").equals("npc:c_wessex"),"only existing duke holds opening capital");
+        check(Construction.Style.ENGLISH.allowed("k_england")&&!Construction.Style.ENGLISH.allowed("k_scotland")&&Construction.Style.SCOTTISH.allowed("k_scotland"),"regional style restrictions");
+        var rotated=Construction.rotate(Construction.blueprint(Construction.Type.COTTAGE,Construction.Style.ENGLISH),1);
+        check(rotated.stream().anyMatch(p->p.block().equals("DOOR_BOTTOM_WEST")&&p.dx()==-3&&p.dz()==0),"rotated door and footprint");
+        check(Construction.rotate(rotated,3).stream().anyMatch(p->p.block().equals("DOOR_BOTTOM_SOUTH")&&p.dx()==0&&p.dz()==3),"four turns restore facing");
+        check(queue.enqueue("claim",Construction.Type.COTTAGE,Construction.Style.ENGLISH,0,70,0,rotated,5,4,1,false),"custom rectangle");
+        check(!queue.enqueue("claim",Construction.Type.FARM,Construction.Style.THATCH,5,70,0),"overlapping claimed margin rejected");
+        Properties rotatedSave=new Properties();queue.save(rotatedSave);Construction rotatedLoad=new Construction();rotatedLoad.load(rotatedSave);check(rotatedLoad.current("claim").halfX()==5&&rotatedLoad.current("claim").rotation()==1,"rotation/claim persistence");
+        for(var type:Construction.Type.values())for(var style:Construction.Style.values()){
+            Set<String> positions=new HashSet<>();for(var p:Construction.blueprint(type,style))check(positions.add(p.dx()+","+p.dy()+","+p.dz()),"blueprint has unique cells "+type);
+        }
         var ve=new VillageEconomy(g);String kingdom=g.title(d).parent();
         VillageEconomy physicalModel=new VillageEconomy(g);int beforePhysical=physicalModel.village(c).population();physicalModel.physicalFood(c,0);physicalModel.advanceDay();
         check(physicalModel.village(c).population()==beforePhysical&&physicalModel.village(c).food()==0,"loaded village does not double-consume abstract food or kill residents");
         physicalModel.unload(c);physicalModel.advanceDay();check(physicalModel.village(c).food()>=0,"unloaded daily model resumes");
         for(var site:g.settlements()){var v=ve.village(site.id());check(v.population()==v.beds()&&ve.posts(site.id()).size()==v.population(),"natural village population bed post equality "+site.id());check(site.name().contains("(")&&site.name().endsWith(")"),"bilingual location "+site.id());}
-        var londonPlan=g.layout(c);
+        var londonPlan=g.layout("c_london");var localPlan=g.layout(c);
         int initialPop=ve.village(c).population(),initialFood=ve.village(c).food();
-        check(initialPop==londonPlan.population()&&ve.village(c).capacity()==londonPlan.beds()&&ve.village(c).plots()==londonPlan.plots(),"initial economy uses physical buildings and fields");
+        check(initialPop==localPlan.population()&&ve.village(c).capacity()==localPlan.beds()&&ve.village(c).plots()==localPlan.plots(),"initial economy uses physical buildings and fields");
         int farms=0,homes=0;Set<Integer> counts=new HashSet<>();
         for(var site:g.settlements()){
             var layout=g.layout(site.id());counts.add(layout.houses());
@@ -83,16 +95,16 @@ public final class CoreTests {
         }
         check(farms>=120&&g.settlements().size()>=220&&counts.size()>=5&&londonPlan.houses()>=5,"settlement scale variety");
         int londonRiver=0;
-        for(int xx=g.county(c).x()-60;xx<=g.county(c).x()+60;xx++)for(int zz=g.county(c).z()-60;zz<=g.county(c).z()+60;zz++)
+        for(int xx=g.county("c_london").x()-60;xx<=g.county("c_london").x()+60;xx++)for(int zz=g.county("c_london").z()-60;zz<=g.county("c_london").z()+60;zz++)
             if(Terrain.river(xx,zz)){londonRiver++;check(Terrain.settlement(g,xx,zz)==null||!londonPlan.entranceOrPlot(xx,zz),"Thames channel not occupied");}
-        check(londonRiver>100&&g.county(c).z()<ReliefGrid.z(51.51),"London lies north of flowing Thames and near it");
+        check(londonRiver>100&&g.county("c_london").z()<ReliefGrid.z(51.51),"London lies north of flowing Thames and near it");
         System.out.println("Settlement plan: "+g.settlements().size()+" sites; "+farms+" farmsteads; "+homes+" buildings; "+londonRiver+" Thames channel columns near London");
         check(ve.at(g.county(c).x(),g.county(c).z()).id().equals(c),"physical village radius");
         check(ve.at(g.county(c).x()+49,g.county(c).z())==null,"no countryside activity tax");
         ve.activity(c,true,10,100);
         check(ve.treasury(c).balance()==800,"count retains 80 percent");
-        check(ve.treasury(d).balance()==170,"duke retains 85 percent of tribute");
-        check(ve.treasury(kingdom).balance()==30,"king receives indirect tribute");
+        check(ve.treasury(d).balance()==200,"sovereign duke retains full tribute");
+        check(ve.treasury(kingdom).balance()==0,"unformed kingdom receives no tribute");
         var hamlet=ve.countySites(c).stream().filter(s->!s.primary()).findFirst().orElseThrow();
         VillageEconomy independent=new VillageEconomy(g);independent.activity(hamlet.id(),true,1,100);
         check(independent.treasury(c).balance()==800,"secondary village taxes county");
@@ -242,15 +254,32 @@ public final class CoreTests {
         for(int j=0;j<16;j++){check(duke.acceptQuest(lord,c,clock).ok(),"ducal progression task");check(duke.completeQuest(lord,c,clock).ok(),"ducal progression reward");clock+=60_001;}
         check(duke.petition(lord,d).ok(),"earn duchy through ancestor goodwill");
         check(duke.primaryTitle(lord).equals(d),"default duke primary");
-        check(!duke.selectDemesne(lord,"c_york").ok(),"outside legal superior domain rejected");
+        check(!duke.selectDemesne(lord,"c_kent").ok(),"outside legal superior domain rejected");
         check(duke.selectDemesne(lord,c).ok()&&duke.isLord(lord,c)&&duke.demesne(lord).equals(c),"duke directly owns chosen county");
-        check(!duke.selectDemesne(lord,"c_kent").ok(),"no second free direct holding");
+        check(!duke.selectDemesne(lord,"c_northumberland").ok(),"no second free direct holding");
         check(duke.setPrimaryTitle(lord,c).ok()&&duke.primaryTitle(lord).equals(c),"choose owned lower title");
         check(duke.designFlag(lord,c,custom).ok(),"direct lord designs flag");
         duke.save(temp);Realm saved=Realm.load(g,temp);check(saved.flag(c).equals(custom)&&saved.primaryTitle(lord).equals(c)&&saved.demesne(lord).equals(c),"flag/primary/demesne persistence");
         check(saved.grant(lord,c,vassal).ok()&&saved.demesne(lord).isEmpty()&&saved.primaryTitle(lord).equals(d),"losing county clears direct and primary");
         check(saved.flag(c).equals(custom)&&!saved.designFlag(lord,c,Heraldry.defaultFor(c)).ok(),"flag stays with land, old lord cannot edit");
         check(!saved.selectDemesne(lord,c).ok(),"direct selection cannot evict another player");
+        check(new Realm(g).owner("c_perth").equals("npc:c_perth"),"royal seat remains independent until kingdom exists");
+        Realm founding=new Realm(g);UUID founder=UUID.randomUUID();founding.register(founder,"Founder");founding.chooseOrigin(founder,"c_norfolk");
+        long date=10_000_000;for(String land:List.of("c_norfolk","c_suffolk")){for(int i=0;i<14;i++){check(founding.acceptQuest(founder,land,date).ok()&&founding.completeQuest(founder,land,date).ok(),"founding progression");date+=60_001;}check(founding.petition(founder,land).ok(),"independent county local acclaim");if(land.equals("c_norfolk"))check(!founding.form(founder,"d_anglia").ok(),"exactly half not over sixty percent");}
+        check(founding.form(founder,"d_anglia").ok()&&founding.exists("d_anglia")&&founding.isLord(founder,"d_anglia")&&founding.liege("c_norfolk").equals("d_anglia"),"form duchy with >60% counties and prestige");
+        check(founding.profile(founder).prestige()==100&&!founding.form(founder,"d_anglia").ok(),"600 prestige charged exactly once");
+        founding.villages().activity("c_norfolk",false,1,100);check(founding.villages().treasury("d_anglia").balance()==200&&founding.villages().treasury("k_england").balance()==0,"formation activates only real tax chain");
+        founding.save(temp);Realm founded=Realm.load(g,temp);check(founded.exists("d_anglia")&&!founded.exists("k_england"),"formation persistence");
+        check(founded.politicalGroup("c_norfolk",Rank.KINGDOM).equals("d_anglia")&&founded.politicalGroup("c_london",Rank.KINGDOM).equals("c_london"),"political map does not invent sovereigns");
+        var villageId=g.settlements().stream().filter(site->!site.primary()&&g.layout(site.id()).houses()==1).findFirst().orElseThrow().id();
+        VillageEconomy levels=new VillageEconomy(g);var tiny=levels.buildings(villageId).get(0);check(levels.centerLevel(villageId)==1&&!levels.requestUpgrade(villageId,tiny,false),"level one center prevents upgrade");
+        Realm fiscal=new Realm(g);UUID taxpayer=UUID.randomUUID();fiscal.register(taxpayer,"Owner");fiscal.chooseOrigin(taxpayer,c);
+        check(fiscal.claimVillage(taxpayer,hamlet.id()).ok(),"own village for private taxes");
+        fiscal.villages().activity(hamlet.id(),false,1,100);
+        check(fiscal.profile(taxpayer).coins()==8&&fiscal.villages().treasury(c).income()==200,"private net tax income and lord levy");
+        long oldBalance=loaded.villages().treasury(c).balance();int oldWallet=loaded.profile(a).coins();
+        check(loaded.deposit(a,c,1).ok()&&loaded.profile(a).coins()==oldWallet-1&&loaded.villages().treasury(c).balance()==oldBalance+100,"deposit transfers exact sum without tax");
+        check(!loaded.deposit(b,c,1).ok()&&!loaded.deposit(a,c,Integer.MAX_VALUE).ok(),"deposit access and balance checks");
         Files.deleteIfExists(temp);Files.deleteIfExists(temp.getParent());
         System.out.println("PASS: "+checks+" checks");
     }

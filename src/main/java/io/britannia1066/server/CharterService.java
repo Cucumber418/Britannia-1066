@@ -36,7 +36,7 @@ final class CharterService implements Listener {
     Assessment assess(Player p){
         UUID id=p.getUniqueId();var q=realm.profile(id);boolean free=realm.freeCharter(id);Location l=p.getLocation();int x=l.getBlockX(),y=l.getBlockY()-1,z=l.getBlockZ();
         List<String> issues=new ArrayList<>();List<Cost> costs=new ArrayList<>();
-        boolean world=p.getWorld().getName().equals(plugin.getConfig().getString("world","britannia_builders"));var site=world?realm.villages().at(x,z):null;
+        boolean world=p.getWorld().getName().equals(plugin.getConfig().getString("world","britannia_castles"));var site=world?realm.villages().at(x,z):null;
         if(!world)issues.add("须位于不列颠玩法世界");
         if(q==null||q.origin().isBlank())issues.add("尚未选择出生地");
         if(!available(p))issues.add("缺少本人拓殖特许令");

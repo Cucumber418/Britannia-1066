@@ -13,7 +13,7 @@ public final class Atlas {
     public static String politicalGroup(Geography g,County c,int zoom){
         Title t=g.title(c.id());
         Rank rank=zoom==0?Rank.COUNTY:zoom==1?Rank.DUCHY:zoom==2?Rank.KINGDOM:Rank.EMPIRE;
-        while(t.rank()!=rank&&t.parent()!=null)t=g.title(t.parent());
+        while(t.rank().ordinal()>rank.ordinal()&&t.parent()!=null)t=g.title(t.parent());
         return t.id();
     }
     public static int economicScore(Realm.Economy e){return e.population()+e.treasury()/10+e.food()/20+e.timber()/10+e.ore()/10;}
@@ -35,7 +35,7 @@ public final class Atlas {
                 String group=c.id();
                 switch(mode){
                     case TERRAIN -> {int h=g.elevation(x,z);col=h<95?blend(new Color(124,148,91),new Color(169,152,99),(h-65)/30.0):blend(new Color(169,152,99),new Color(213,211,190),(h-95)/130.0);}
-                    case POLITICAL -> {group=politicalGroup(g,c,zoom);String k=group;col=colors.computeIfAbsent(k,id->Color.getHSBColor((Math.floorMod(id.hashCode()*137,360))/360f,.52f,.76f));}
+                    case POLITICAL -> {group=realm.politicalGroup(c.id(),zoom==0?Rank.COUNTY:zoom==1?Rank.DUCHY:Rank.KINGDOM);String k=group;col=colors.computeIfAbsent(k,id->Color.getHSBColor((Math.floorMod(id.hashCode()*137,360))/360f,.52f,.76f));}
                     case ECONOMY -> col=blend(new Color(151,123,84),new Color(38,139,62),(economicScore(realm.economy(c.id()))-min)/(double)Math.max(1,max-min));
                     case MILITARY -> col=blend(new Color(166,159,140),new Color(161,49,39),realm.guardCount(c.id())/5.0);
                 }

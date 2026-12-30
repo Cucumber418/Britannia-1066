@@ -35,7 +35,8 @@ public final class Realm {
     private final Map<String,String> offices=new HashMap<>();
     private final Map<String,Set<UUID>> guards=new HashMap<>();
     public Realm(Geography geo) {
-        map=geo; villages=new VillageEconomy(geo); for(String id:map.titles().keySet())owners.put(id,"npc:"+id);
+        map=geo; villages=new VillageEconomy(geo); for(String id:map.titles().keySet())owners.put(id,geo.initialTitle(id)?"npc:"+(geo.county(id)!=null&&geo.initialTitle(geo.capitalLord(id))?geo.capitalLord(id):id):"inactive");
+        villages.titleExists(this::exists);
         for(County c:map.counties()){
             var v=villages.village(c.id());
             economies.put(c.id(),new Economy(v.population(),v.food(),30,10,0,0));
@@ -46,6 +47,9 @@ public final class Realm {
     public Geography geography(){return map;}
     public static String actor(UUID id){return "player:"+id;}
     public String owner(String title){return owners.get(title);}
+    public boolean exists(String title){String holder=owner(title);return holder!=null&&!holder.equals("inactive");}
+    public String liege(String title){Title t=map.title(title);for(String parent=t==null?null:t.parent();parent!=null;parent=map.title(parent).parent())if(exists(parent))return parent;return null;}
+    public String politicalGroup(String county,Rank desired){String result=county;for(String parent=liege(county);parent!=null;parent=liege(parent)){if(map.title(parent).rank().ordinal()<desired.ordinal())break;result=parent;}return result;}
     public boolean isLord(UUID p,String title){return actor(p).equals(owner(title));}
     public static final String ADVENTURER="adventurer";
     public String primaryTitle(UUID id){
@@ -77,12 +81,22 @@ public final class Realm {
     public boolean canSelectDemesne(UUID id,String county){
         if(!withinHeldSuperior(id,county))return false;
         String old=demesne(id);
-        return isLord(id,county)||(old.isEmpty()&&owner(county)!=null&&owner(county).startsWith("npc:"));
+        String superior=map.title(county).parent();
+        boolean inherited=!old.isEmpty()&&holdings(id).stream().anyMatch(t->map.title(t).rank().ordinal()<=Rank.DUCHY.ordinal()&&map.capital(t).equals(old));
+        return isLord(id,county)||((old.isEmpty()||inherited)&&isLord(id,superior)&&owner(county)!=null&&owner(county).startsWith("npc:"));
     }
     public Result selectDemesne(UUID id,String county){
         Profile p=profile(id);if(p==null||p.origin().isEmpty()||!withinHeldSuperior(id,county))return Result.no("仅公爵及以上领主可选择自身法理领地内的伯爵领");
         if(!canSelectDemesne(id,county))return Result.no("此地由其他真人持有，或你已有直辖领地。换领时只能选择自己已持有的伯爵领。");
-        if(!isLord(id,county))transfer(actor(id),county,id);
+        if(!isLord(id,county)){
+            String old=demesne(id);
+            // The inherited seat can be exchanged once; no second free county is accumulated.
+            if(!old.isEmpty()){
+                owners.put(old,"npc:"+old);Castle keep=castles.get(old);if(keep!=null)castles.put(old,new Castle(keep.bounds(),Set.of()));
+                guardLaw.remove(old);guards.remove(old);for(Office off:Office.values())offices.remove(old+"."+off.name());
+            }
+            transfer(actor(id),county,id);
+        }
         demesnes.put(id,county);return Result.yes("已指定 "+map.title(county).name()+" 为你的直辖领地");
     }
     private String flagKey(String id){
@@ -99,7 +113,7 @@ public final class Realm {
         if(design==null||!canDesignFlag(id,target))return Result.no("只有领地现任所有者可修改旗帜");
         flags.put(flagKey(target),design);return Result.yes("领地旗帜已保存");
     }
-    public Profile profile(UUID p){return players.get(p);}
+    public Profile profile(UUID p){Profile old=players.get(p);if(old==null)return null;int n=villages.collectPrivate(p,Integer.MAX_VALUE-old.coins());if(n==0)return old;Profile next=new Profile(p,old.name(),old.origin(),old.coins()+n,old.prestige(),old.quest(),old.nextQuest());players.put(p,next);return next;}
     public Castle castle(String county){return castles.get(county);}
     public VillageEconomy villages(){return villages;}
     public Economy economy(String county){Economy e=economies.get(county);var t=villages.treasury(county);if(e==null||t==null)return null;
@@ -120,6 +134,12 @@ public final class Realm {
         if(!villages.claim(id,village))return Result.no("只能接管NPC管理的乡村，不能夺取领主府或真人村庄");
         spendCharter(id);players.put(id,new Profile(id,p.name(),p.origin(),p.coins()-(free?0:100),p.prestige(),p.quest(),p.nextQuest()));return Result.yes("已接管 "+villages.name(village));
     }
+    public Result deposit(UUID player,String title,int amount){
+        Profile p=profile(player);if(p==null||!isLord(player,title))return Result.no("仅该头衔的现任领主可存入金库");
+        if(amount<=0||p.coins()<amount||!villages.deposit(title,amount))return Result.no("金额无效或私人金币不足");
+        players.put(player,new Profile(player,p.name(),p.origin(),p.coins()-amount,p.prestige(),p.quest(),p.nextQuest()));
+        return Result.yes("已存入 "+map.title(title).name()+" 金库 "+amount+" 金币");
+    }
     public Result withdraw(UUID player,String title,int amount){
         Profile p=profile(player);
         if(p==null||!isLord(player,title))return Result.no("仅该头衔的现任领主可支取金库");
@@ -135,6 +155,7 @@ public final class Realm {
         return Result.yes("内阁任命完成");
     }
     public String actorName(String actor){
+        if(actor.equals("inactive"))return "未建立";
         if(actor.equals("npc"))return "NPC";
         if(actor.startsWith("npc:"))return map.title(actor.substring(4)).rulerName();
         Profile p=players.get(UUID.fromString(actor.substring(7)));
@@ -154,7 +175,7 @@ public final class Realm {
         return map.titles().keySet().stream().filter(t->isLord(p,t)).toList();
     }
     public String displayOwner(String title) {
-        String id=owner(title); if(id==null)return "无";
+        String id=owner(title); if(id==null)return "无";if(id.equals("inactive"))return "未建立";
         if(id.startsWith("npc:"))return map.title(id.substring(4)).rulerName()+" [NPC]";
         Profile p=players.get(UUID.fromString(id.substring(7)));
         return p==null?id:p.name();
@@ -188,7 +209,7 @@ public final class Realm {
         if(now<p.nextQuest())return Result.no("委托冷却中");
         players.put(id,new Profile(id,p.name(),p.origin(),p.coins()+40,p.prestige()+25,"",now+60_000));
         adjust(owner(county), actor(id), 5);
-        int goodwill=3;for(String parent=map.title(county).parent();parent!=null;parent=map.title(parent).parent()){adjust(owner(parent),actor(id),Math.max(1,goodwill));goodwill--;}
+        int goodwill=3;for(String parent=liege(county);parent!=null;parent=liege(parent)){adjust(owner(parent),actor(id),Math.max(1,goodwill));goodwill--;}
         return Result.yes("委托完成：+40金币、+25声望、当地贵族好感提升。");
     }
     private void adjust(String from,String to,int delta){
@@ -197,20 +218,49 @@ public final class Realm {
     }
     public Result petition(UUID player,String title) {
         Profile p=players.get(player);Title t=map.title(title);
-        if(p==null||p.origin().isEmpty()||t==null||t.parent()==null)return Result.no("该头衔不接受此类册封申请");
+        if(p==null||p.origin().isEmpty()||t==null)return Result.no("该头衔不接受此类册封申请");
+        if(!exists(title))return Result.no("该头衔尚未成立，请使用宣称与建立头衔。");
         if(isLord(player,title))return Result.no("你已持有此头衔");
-        String superior=owner(t.parent());
+        String parent=liege(title);String superior=parent==null?owner(title):owner(parent);
         if(!superior.startsWith("npc:"))return Result.no("上级由玩家担任：请当面协商，由该玩家执行册封");
         if(!owner(title).startsWith("npc:"))return Result.no("NPC不会自动剥夺真人玩家的头衔");
+        if(parent!=null&&Objects.equals(owner(title),superior))return Result.no("这是上级领主的直辖领地，不接受普通册封申请");
         int prestige=switch(t.rank()){case COUNTY->100;case DUCHY->400;default->1000;};
         if(p.prestige()<prestige || opinion(superior,actor(player))<10)
             return Result.no("需要至少 "+prestige+" 声望、上级好感 +10；当前 "+p.prestige()+" / "+opinion(superior,actor(player)));
         transfer(superior,title,player);
-        return Result.yes("上级领主批准册封："+t.name()+"。原持有人被剥夺头衔。");
+        return Result.yes((parent==null?"当地贵族承认你的宣称：":"上级领主批准册封：")+t.name()+"。原持有人被剥夺头衔。");
+    }
+    public List<String> formationRequirements(UUID player,String title){
+        Title t=map.title(title);if(t==null||exists(title)||t.rank()==Rank.COUNTY)return List.of("头衔已存在或不能建立");
+        Profile p=profile(player);if(p==null||p.origin().isBlank())return List.of("先选择出生地");
+        List<String> lines=new ArrayList<>();
+        int cost=t.rank()==Rank.DUCHY?0:1000,prestige=t.rank()==Rank.DUCHY?600:1000;
+        if(cost>0)lines.add((p.coins()>=cost?"✓ ":"缺 ")+"金币 "+p.coins()+"/"+cost);
+        lines.add((p.prestige()>=prestige?"✓ ":"缺 ")+"威望 "+p.prestige()+"/"+prestige);
+        if(t.rank()==Rank.DUCHY){
+            var counties=map.counties().stream().filter(c->Objects.equals(map.title(c.id()).parent(),title)).toList();
+            long owned=counties.stream().filter(c->isLord(player,c.id())).count();int need=counties.size()*60/100+1;
+            lines.add((owned>=need?"✓ ":"缺 ")+"持有法理伯爵领 "+owned+"/"+counties.size()+"（需至少 "+need+"，严格超过60%）");
+        }else{
+            long duchies=map.titles().values().stream().filter(d->d.rank()==Rank.DUCHY&&Objects.equals(d.parent(),title)&&isLord(player,d.id())).count();
+            lines.add((duchies>=2?"✓ ":"缺 ")+"持有本王国公国 "+duchies+"/2");
+            String royal=map.capital(title);lines.add((isLord(player,royal)?"✓ ":"缺 ")+"王室直辖伯爵领 "+map.title(royal).name());
+        }
+        return List.copyOf(lines);
+    }
+    public Result form(UUID player,String title){
+        List<String> req=formationRequirements(player,title);if(req.stream().anyMatch(q->!q.startsWith("✓")))return Result.no(String.join("；",req));
+        Profile p=profile(player);Title t=map.title(title);int cost=t.rank()==Rank.DUCHY?0:1000,prestige=t.rank()==Rank.DUCHY?600:1000;
+        owners.put(title,actor(player));players.put(player,new Profile(player,p.name(),p.origin(),p.coins()-cost,p.prestige()-prestige,p.quest(),p.nextQuest()));
+        String seat=map.capital(title);
+        if(!isLord(player,seat))seat=map.counties().stream().filter(c->Objects.equals(map.title(c.id()).parent(),title)&&isLord(player,c.id())).map(County::id).findFirst().orElse("");
+        if(!seat.isEmpty())demesnes.put(player,seat);
+        return Result.yes("已正式建立 "+t.name()+"；直属头衔金库与封建税链生效。");
     }
     public Result grant(UUID superior,String title,UUID target){
         Title t=map.title(title); Profile p=players.get(target);
-        if(t==null||t.parent()==null||!isLord(superior,t.parent()))return Result.no("只有直接上级持有人可册封");
+        if(t==null||!exists(title)||liege(title)==null||!isLord(superior,liege(title)))return Result.no("只有直接上级持有人可册封");
         if(p==null||p.origin().isEmpty())return Result.no("目标尚未成为冒险者");
         if(isLord(target,title))return Result.no("目标已持有头衔");
         transfer(actor(superior),title,target);return Result.yes("已册封 "+p.name()+" 为 "+t.name()+" 的领主");
@@ -218,6 +268,10 @@ public final class Realm {
     private void transfer(String superior,String title,UUID player) {
         String former=owner(title),next=actor(player);
         owners.put(title,next);
+        if(map.title(title).rank().ordinal()<=Rank.DUCHY.ordinal()){
+            String seat=map.capital(title);
+            if(!seat.isEmpty()&&Objects.equals(owner(seat),former)){owners.put(seat,next);demesnes.put(player,seat);Castle oldSeat=castles.get(seat);if(oldSeat!=null)castles.put(seat,new Castle(oldSeat.bounds(),Set.of()));for(Office off:Office.values())offices.remove(seat+"."+off.name());}
+        }
         if(former!=null&&former.startsWith("player:")&&!former.equals(next)){
             UUID oldPlayer=UUID.fromString(former.substring(7));
             if(title.equals(primaryTitles.get(oldPlayer)))primaryTitles.remove(oldPlayer);
@@ -260,7 +314,7 @@ public final class Realm {
         return Result.yes(enabled?"卫兵就地执法已开启":"卫兵就地执法已关闭");
     }
     public void save(Path path)throws IOException{
-        Properties prop=new Properties();prop.setProperty("geography.version","6");
+        Properties prop=new Properties();prop.setProperty("geography.version","7");
         owners.forEach((k,v)->prop.setProperty("owner."+k,v));
         flags.forEach((k,v)->prop.setProperty("flag."+k,v.encode()));
         primaryTitles.forEach((k,v)->prop.setProperty("primary."+k,v));
@@ -290,7 +344,7 @@ public final class Realm {
     public static Realm load(Geography map,Path path)throws IOException{
         Realm r=new Realm(map);if(!Files.exists(path))return r;
         Properties p=new Properties();try(InputStream in=Files.newInputStream(path)){p.load(in);}
-        if(!"6".equals(p.getProperty("geography.version")))throw new IOException("旧版地理坐标不兼容，请使用全新测试服目录；旧存档不会被覆盖。");
+        if(!"7".equals(p.getProperty("geography.version")))throw new IOException("旧版地理坐标不兼容，请使用全新测试服目录；旧存档不会被覆盖。");
         for(String id:map.titles().keySet())r.owners.put(id,p.getProperty("owner."+id,r.owner(id)));
         for(String k:p.stringPropertyNames()){
             if(k.startsWith("player.")&&k.endsWith(".name")){

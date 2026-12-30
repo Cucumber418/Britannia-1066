@@ -59,7 +59,7 @@ public final class Geography {
         county("c_london","伦敦","d_kent","britain",51.535,-0.105);
         county("c_kent","肯特","d_kent","britain",51.28,1.08);
         county("c_sussex","苏塞克斯","d_kent","britain",50.86,-0.85);
-        county("c_wessex","温彻斯特","d_wessex","britain",51.063,-1.31);
+        county("c_wessex","温彻斯特","k_england","britain",51.063,-1.31);
         county("c_devon","德文","d_wessex","britain",50.72,-3.53);
         county("c_cornwall","康沃尔","d_wessex","britain",50.37,-4.15);
         county("c_gloucester","格洛斯特","d_wessex","britain",51.87,-2.24);
@@ -77,7 +77,7 @@ public final class Geography {
         county("c_berwick","贝里克","d_lothian","britain",55.77,-2.01);
         county("c_edinburgh","爱丁堡","d_lothian","britain",55.95,-3.19);
         county("c_galloway","加洛韦","d_lothian","britain",54.84,-4.05);
-        county("c_perth","珀斯","d_alba","britain",56.4,-3.44);
+        county("c_perth","珀斯","k_scotland","britain",56.4,-3.44);
         county("c_aberdeen","阿伯丁","d_alba","britain",57.15,-2.1);
         county("c_moray","马里","d_alba","britain",57.65,-3.32);
         county("c_highlands","高地","d_alba","britain",57.48,-4.23);
@@ -85,7 +85,7 @@ public final class Geography {
         county("c_hebrides","赫布里底","d_isles","hebrides",58.21,-6.39);
         county("c_orkney","奥克尼","d_isles","orkney",58.98,-2.96);
         county("c_man","马恩","d_isles","man",54.19,-4.55);
-        county("c_gwynedd","圭内斯","d_gwynedd","britain",53.14,-4.27);
+        county("c_gwynedd","圭内斯","k_wales","britain",53.14,-4.27);
         county("c_powys","波伊斯","d_gwynedd","britain",52.66,-3.14);
         county("c_dyfed","迪费德","d_deheubarth","britain",51.86,-4.31);
         county("c_gwent","格温特","d_deheubarth","britain",51.81,-2.72);
@@ -95,7 +95,7 @@ public final class Geography {
         county("c_mayo","梅奥","d_connacht","ireland",53.86,-9.3);
         county("c_galway","戈尔韦","d_connacht","ireland",53.27,-9.05);
         county("c_roscommon","罗斯康芒","d_connacht","ireland",53.63,-8.19);
-        county("c_dublin","都柏林","d_leinster","ireland",53.35,-6.26);
+        county("c_dublin","都柏林","k_ireland","ireland",53.35,-6.26);
         county("c_meath","米斯","d_leinster","ireland",53.65,-6.68);
         county("c_kildare","基尔代尔","d_leinster","ireland",53.16,-6.91);
         county("c_wexford","韦克斯福德","d_leinster","ireland",52.34,-6.46);
@@ -219,6 +219,12 @@ public final class Geography {
     public List<County> counties(){return Collections.unmodifiableList(counties);}
     public Map<String,List<Point>> outline(){return Collections.unmodifiableMap(land);}
     public Title title(String id){return titles.get(id);}
+    public Title kingdom(String county){Title t=title(county);while(t!=null&&t.rank()!=Rank.KINGDOM)t=title(t.parent());return t;}
+    public String capital(String title){if("d_kent".equals(title))return "c_kent";return counties.stream().filter(c->Objects.equals(title,c.id())||Objects.equals(title,title(c.id()).parent())).map(County::id).findFirst().orElse("");}
+    public static final Set<String> OPENING_DUCHIES=Set.of("d_wessex","d_mercia","d_northumbria","d_gwynedd");
+    public boolean initialTitle(String id){Title t=title(id);return t!=null&&(t.rank()==Rank.COUNTY||OPENING_DUCHIES.contains(id));}
+    public String capitalLord(String county){Title t=title(county);return t!=null&&Objects.equals(capital(t.parent()),county)?t.parent():county;}
+    public Construction.Style regionalStyle(String county){return Construction.Style.regional(kingdom(county).id());}
     public County county(String id){return counties.stream().filter(c->c.id.equals(id)).findFirst().orElse(null);}
     public String landAt(int x,int z) {return ReliefGrid.land(x,z);}
     public County countyAt(int x,int z) {

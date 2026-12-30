@@ -32,7 +32,7 @@ final class VillageService implements Listener {
         Bukkit.getScheduler().runTaskTimer(plugin,this::refreshLoaded,40,200);
         Bukkit.getScheduler().runTask(plugin,()->{World w=world();if(w!=null)for(Chunk chunk:w.getLoadedChunks())lightRoads(chunk);});
     }
-    private World world(){return Bukkit.getWorld(plugin.getConfig().getString("world","britannia_builders"));}
+    private World world(){return Bukkit.getWorld(plugin.getConfig().getString("world","britannia_castles"));}
     private Site at(Location l){return l.getWorld()==world()?realm.villages().at(l.getBlockX(),l.getBlockZ()):null;}
     private boolean loaded(World w,Site c){for(int cx=Math.floorDiv(c.x()-R,16);cx<=Math.floorDiv(c.x()+R,16);cx++)for(int cz=Math.floorDiv(c.z()-R,16);cz<=Math.floorDiv(c.z()+R,16);cz++)if(!w.isChunkLoaded(cx,cz))return false;return true;}
     private void tick(){
@@ -134,7 +134,7 @@ final class VillageService implements Listener {
     }
     private void writeBoard(Sign sign,Site c){
         var v=realm.villages().village(c.id());
-        sign.setLine(0,"§6"+realm.villages().name(c.id()));sign.setLine(1,"人口 "+v.population()+"/"+v.capacity());
+        sign.setLine(0,"§6"+realm.villages().name(c.id()));sign.setLine(1,"Lv."+realm.villages().centerLevel(c.id())+" 人口 "+v.population()+"/"+v.capacity());
         sign.setLine(2,"粮食 "+v.food()+" · "+v.evaluation());sign.setLine(3,"§2右键查看详情");
         if(!sign.getPersistentDataContainer().has(boardLightKey,PersistentDataType.BYTE)){
             Block signBlock=sign.getBlock();

@@ -41,8 +41,8 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         return new BritanniaGenerator(map);
     }
     @Override public void onEnable(){
-        saveDefaultConfig();playWorld=getConfig().getString("world","britannia_builders");
-        if(!playWorld.equals("britannia_builders")){getLogger().severe("v0.12 requires a new geographic world directory; unpack the new playtest package.");getServer().getPluginManager().disablePlugin(this);getServer().shutdown();return;}
+        saveDefaultConfig();playWorld=getConfig().getString("world","britannia_castles");
+        if(!playWorld.equals("britannia_castles")){getLogger().severe("v0.13 requires a new geographic world directory; unpack the new playtest package.");getServer().getPluginManager().disablePlugin(this);getServer().shutdown();return;}
         courtKey=new NamespacedKey(this,"court");guardKey=new NamespacedKey(this,"guard");guardOwnerKey=new NamespacedKey(this,"guard_owner");
         try{realm=Realm.load(map,statePath());}catch(Exception e){
             getLogger().severe("不能安全读取存档，拒绝启动玩法插件："+e.getMessage());
@@ -214,18 +214,19 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
             int cx=Math.floorDiv(kx,16),cz=Math.floorDiv(kz,16);
             if(!((chunk.getX()==sx&&chunk.getZ()==sz)||(chunk.getX()==cx&&chunk.getZ()==cz)))continue;
             if(!w.isChunkLoaded(sx,sz)||!w.isChunkLoaded(cx,cz))continue;
+            String residentTitle=map.capitalLord(c.id());if(!Objects.equals(realm.owner(residentTitle),realm.owner(c.id())))residentTitle=c.id();final String courtTitle=residentTitle;
             boolean present=false;
             for(Chunk area:List.of(w.getChunkAt(sx,sz),w.getChunkAt(cx,cz)))
-                if(Arrays.stream(area.getEntities()).anyMatch(ent->c.id().equals(ent.getPersistentDataContainer().get(courtKey,PersistentDataType.STRING))))present=true;
+                if(Arrays.stream(area.getEntities()).anyMatch(ent->courtTitle.equals(ent.getPersistentDataContainer().get(courtKey,PersistentDataType.STRING))))present=true;
             if(present)continue;
             int floor=map.elevation(kx,kz);
-            if(w.getBlockAt(kx,floor,kz).getType().isSolid()&&w.getBlockAt(kx,floor+1,kz).isPassable())spawnCourt(new Location(w,kx+.5,floor+1,kz+.5),c.id());
-            else spawnCourt(new Location(w,c.x()+.5,w.getHighestBlockYAt(c.x(),c.z())+1,c.z()+.5),c.id());
+            if(w.getBlockAt(kx,floor,kz).getType().isSolid()&&w.getBlockAt(kx,floor+1,kz).isPassable())spawnCourt(new Location(w,kx+.5,floor+1,kz+.5),courtTitle);
+            else spawnCourt(new Location(w,c.x()+.5,w.getHighestBlockYAt(c.x(),c.z())+1,c.z()+.5),courtTitle);
         }
     }
     private void spawnCourt(Location loc,String title){
         loc.getWorld().spawn(loc,Villager.class,v->{
-            v.setCustomName("§6"+map.title(title).name()+" · 宫廷领主/代表");
+            v.setCustomName("§6"+realm.displayOwner(title)+" · 宫廷");
             v.setCustomNameVisible(true);v.setAI(false);v.setInvulnerable(true);v.setPersistent(true);
             v.getPersistentDataContainer().set(courtKey,PersistentDataType.STRING,title);
         });
@@ -238,7 +239,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         ui.court(e.getPlayer(),id);
     }
     private boolean nearCourt(Player p,String county){
-        for(Entity ent:p.getNearbyEntities(10,6,10))if(county.equals(ent.getPersistentDataContainer().get(courtKey,PersistentDataType.STRING)))return true;return false;
+        for(Entity ent:p.getNearbyEntities(10,6,10)){String title=ent.getPersistentDataContainer().get(courtKey,PersistentDataType.STRING);if(county.equals(title)||title!=null&&map.capital(title).equals(county)&&Objects.equals(realm.owner(title),realm.owner(county)))return true;}return false;
     }
     @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] a){
         if(!(sender instanceof Player p)){sender.sendMessage("请在游戏中执行。");return true;}
@@ -252,7 +253,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
                 case "where" -> {
                     if(c==null){tell(p,"当前位置是海域或非玩法世界");break;}
                     String id=current;List<String> chain=new ArrayList<>();
-                    while(id!=null){Title t=map.title(id);chain.add(t.name()+" ["+realm.displayOwner(id)+"]");id=t.parent();}
+                    while(id!=null){Title t=map.title(id);chain.add(t.name()+" ["+realm.displayOwner(id)+"]");id=realm.liege(id);}
                     Collections.reverse(chain);tell(p,String.join(" > ",chain)+"；"+current);
                 }
                 case "list" -> {for(County county:map.counties())tell(p,county.id()+" "+map.title(county.id()).name()+" ("+county.x()+", "+county.z()+")");}
@@ -273,6 +274,10 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
                     String target=a.length>=2?a[1]:current;
                     if(map.title(target)==null){tell(p,"请指定头衔ID");break;}
                     ui.treasury(p,target);
+                }
+                case "deposit" -> {
+                    if(a.length<3||map.title(a[1])==null){tell(p,"/realm deposit <头衔ID> <金币数>");break;}
+                    result(p,realm.deposit(uuid,a[1],Integer.parseInt(a[2])));
                 }
                 case "withdraw" -> {
                     if(a.length<3||map.title(a[1])==null){tell(p,"/realm withdraw <头衔ID> <金币数>");break;}
@@ -297,6 +302,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
                 case "flag" -> {if(a.length<2){tell(p,"/realm flag <你持有的领地ID>");break;}ui.flagDesigner(p,a[1]);}
                 case "demesne" -> ui.demesne(p);
                 case "profile" -> {var profile=realm.profile(uuid);tell(p,"出身："+profile.origin()+" | 金币："+profile.coins()+" | 声望："+profile.prestige()+" | 任务："+profile.quest()+" | 头衔："+String.join(", ",realm.holdings(uuid)));}
+                case "form" -> {if(a.length<2||map.title(a[1])==null){tell(p,"/realm form <公国或王国ID>");break;}result(p,realm.form(uuid,a[1]));}
                 case "petition" -> {
                     if(a.length<2||current==null||!nearCourt(p,current)){tell(p,"须在当地宫廷代表旁执行 /realm petition <头衔ID>");break;}
                     // Petition at the target's local court, or at a subordinate court for its duchy.
@@ -360,11 +366,11 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     }
     @Override public List<String> onTabComplete(CommandSender s,Command c,String alias,String[] a){
         List<String> candidates=List.of();
-        if(a.length==1)candidates=List.of("help","panel","where","map","atlas","list","origin","profile","primary","flag","demesne","quest","petition","grant","castle","guard","npc","economy","village","villages","villagefriend","found","claim","treasury","withdraw","cabinet","appoint");
+        if(a.length==1)candidates=List.of("help","panel","where","map","atlas","list","origin","profile","primary","flag","demesne","quest","petition","form","grant","castle","guard","npc","economy","village","villages","villagefriend","found","claim","treasury","withdraw","deposit","cabinet","appoint");
         else if(a.length==2)switch(a[0]){
             case "origin" -> candidates=map.counties().stream().map(County::id).toList();
             case "village" -> candidates=realm.villages().sites().stream().map(VillageEconomy.Site::id).toList();
-            case "petition","grant","npc","cabinet","appoint","treasury","withdraw" -> candidates=new ArrayList<>(map.titles().keySet());
+            case "petition","form","grant","npc","cabinet","appoint","treasury","withdraw","deposit" -> candidates=new ArrayList<>(map.titles().keySet());
             case "quest" -> candidates=List.of("accept","turnin");
             case "castle" -> candidates=List.of("pos1","pos2","create","allow","deny");
             case "guard" -> candidates=List.of("on","off","spawn");

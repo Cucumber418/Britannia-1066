@@ -31,9 +31,13 @@ public final class SettlementLayout {
     private final List<Pad> pads=new ArrayList<>();
     private final Set<Long> paths=new HashSet<>(), lights=new HashSet<>(), clear=new HashSet<>();
     private Building manor;
+    private final Construction.Style style;
+    private final Construction.Type manorType;
+    private final int manorHeight;
     private static final Set<String> MARKET=Set.of("c_london","c_york","c_wessex","c_kent","c_dublin","c_chester","c_gloucester","c_lincoln");
     private SettlementLayout(Geography g,Settlement s){
-        site=s;Random rng=new Random(Terrain.hash(s.x(),s.id().hashCode(),s.z()));
+        site=s;style=g.regionalStyle(s.county());String lord=g.capitalLord(s.county());boolean royal=g.initialTitle(lord)&&g.title(lord).rank()==Rank.KINGDOM,ducal=g.initialTitle(lord)&&g.title(lord).rank()==Rank.DUCHY;
+        manorType=royal||ducal?Construction.Type.CASTLE_KEEP:Construction.Type.CASTLE;manorHeight=royal?5:ducal?4:3;Random rng=new Random(Terrain.hash(s.x(),s.id().hashCode(),s.z()));
         int h=Terrain.naturalHeight(g,s.x(),s.z());
         double fertility=1-max(0,min(1,(h-71)/85.0));
         prosperity=(int)round(20+fertility*35+rng.nextInt(30)+(MARKET.contains(s.county())?15:0));
@@ -46,7 +50,7 @@ public final class SettlementLayout {
         pads.add(new Pad(square,h));
         for(int x=-5;x<=5;x++)for(int z=-5;z<=6;z++)if(abs(x)+abs(z)<=8)paths.add(key(s.x()+x,s.z()+z));
         if(s.primary()){
-            manor=placeBuilding(g,rng,5,4,true,0,prosperity>=65,14);
+            manor=placeBuilding(g,rng,royal?9:ducal?7:5,royal?8:ducal?6:4,true,0,true,14);
             if(manor==null)manor=placeBuilding(g,rng,4,3,true,0,prosperity>=65,12);
             if(manor==null)throw new IllegalStateException("No manor site "+s.id());
         }
@@ -67,6 +71,11 @@ public final class SettlementLayout {
             int beds=1+Math.min(3,extra);extra-=beds-1;
             buildings.set(i,new Building(b.x(),b.z(),b.rx(),b.rz(),b.floor(),b.rotation(),false,b.stone(),beds));
         }
+        for(Building b:buildings){
+            var raw=b.hall()?Construction.castlePlan(manorType,b.rx(),b.rz(),manorHeight):Construction.housePlan(b.rx(),b.rz(),b.beds());
+            blueprints.put(b,Construction.rotate(Construction.styled(raw,style),b.rotation()));
+        }
+        for(Field f:fields)farmBlueprints.put(f,Construction.farmPlan(fieldType(f),(f.x2()-f.x1())/2,(f.z2()-f.z1())/2));
         // Branching narrow tracks run to each actual entrance and cultivated patch, never across water.
         for(Building b:buildings)track(g,b.door(),rng);
         for(Field f:fields)track(g,f.approach(),rng);
@@ -87,6 +96,14 @@ public final class SettlementLayout {
     public List<Building> buildings(){return List.copyOf(buildings);}
     public List<Field> fields(){return List.copyOf(fields);}
     public Building manor(){return manor;}
+    public Construction.Type manorType(){return manorType;}
+    public Construction.Style style(){return style;}
+    private final Map<Building,List<Construction.Placement>> blueprints=new HashMap<>();
+    private final Map<Field,List<Construction.Placement>> farmBlueprints=new HashMap<>();
+    public List<Construction.Placement> blueprint(Building b){return blueprints.getOrDefault(b,List.of());}
+    public List<Construction.Placement> blueprint(Field f){return farmBlueprints.getOrDefault(f,List.of());}
+    public Construction.Type fieldType(Field f){return prosperity<52&&Math.floorMod(f.x1(),3)==0?Construction.Type.CARROT_FARM:Construction.Type.FARM;}
+
     public int houses(){return (int)buildings.stream().filter(b->!b.hall).count();}
     public int beds(){return buildings.stream().mapToInt(Building::beds).sum();}
     public int plots(){return fields.stream().mapToInt(Field::plots).sum();}

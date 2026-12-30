@@ -54,50 +54,20 @@ public final class BritanniaGenerator extends ChunkGenerator {
     private void settlement(ChunkData d,int x,int z,int h,int wx,int wz,SettlementLayout plan){
         var b=plan.buildingAt(wx,wz);
         if(b!=null){
-            int dx=wx-b.x(),dz=wz-b.z();
-            int u=switch(b.rotation()){case 0->dx;case 1->dz;case 2->-dx;default->-dz;};
-            int v=switch(b.rotation()){case 0->dz;case 1->-dx;case 2->-dz;default->dx;};
-            house(d,x,z,h,u,v,b);return;
+            for(var q:plan.blueprint(b))if(q.dx()==wx-b.x()&&q.dz()==wz-b.z())d.setBlock(x,b.floor()+q.dy(),z,ResidentService.blueprintData(q.block()));return;
         }
         var field=plan.fieldAt(wx,wz);
         if(field!=null){
-            d.setBlock(x,h,z,wz==field.irrigation()?Material.WATER:Material.FARMLAND);
-            if(wz!=field.irrigation()){
-                Material cropType=plan.prosperity()<52&&Math.floorMod(field.x1(),3)==0?Material.CARROTS:Material.WHEAT;
-                var crop=cropType.createBlockData();if(crop instanceof org.bukkit.block.data.Ageable a)a.setAge(a.getMaximumAge());d.setBlock(x,h+1,z,crop);
+            int cx=(field.x1()+field.x2())/2,cz=(field.z1()+field.z2())/2;
+            for(var q:plan.blueprint(field))if(q.dx()==wx-cx&&q.dz()==wz-cz){
+                d.setBlock(x,field.floor()+q.dy(),z,ResidentService.blueprintData(q.block()));
+                if(q.block().equals("FARMLAND")){var crop=Material.valueOf(plan.fieldType(field).crop().plant).createBlockData();if(crop instanceof org.bukkit.block.data.Ageable age)age.setAge(age.getMaximumAge());d.setBlock(x,field.floor()+1,z,crop);}
             }return;
         }
         if(plan.path(wx,wz))d.setBlock(x,h,z,Material.DIRT_PATH);
         if(plan.light(wx,wz)){
             d.setBlock(x,h+1,z,Material.OAK_FENCE);d.setBlock(x,h+2,z,Material.TORCH);
         }
-    }
-    private void house(ChunkData d,int x,int z,int h,int dx,int dz,SettlementLayout.Building b){
-        int rx=b.rx(),rz=b.rz(),ax=Math.abs(dx),az=Math.abs(dz);if(ax>rx+1||az>rz+1)return;
-        org.bukkit.block.BlockFace facing=switch(b.rotation()){case 0->org.bukkit.block.BlockFace.SOUTH;case 1->org.bukkit.block.BlockFace.WEST;case 2->org.bukkit.block.BlockFace.NORTH;default->org.bukkit.block.BlockFace.EAST;};
-        if(ax<=rx&&az<=rz){
-            boolean wall=ax==rx||az==rz;d.setBlock(x,h,z,wall?Material.COBBLESTONE:Material.OAK_PLANKS);
-            if(wall)for(int i=1;i<=3;i++){
-                if(dx==0&&dz==rz&&i<=2){
-                    org.bukkit.block.data.type.Door door=(org.bukkit.block.data.type.Door)Material.OAK_DOOR.createBlockData();
-                    door.setFacing(facing);door.setHalf(i==1?org.bukkit.block.data.Bisected.Half.BOTTOM:org.bukkit.block.data.Bisected.Half.TOP);d.setBlock(x,h+i,z,door);continue;
-                }
-                if(i==2&&((ax==rx&&dz==0)||(az==rz&&ax==2)))continue;
-                Material m=ax==rx&&az==rz?Material.OAK_LOG:b.stone()||b.hall()&&i==1?Material.COBBLESTONE:i==1?Material.OAK_LOG:Material.OAK_PLANKS;
-                d.setBlock(x,h+i,z,m);
-            }
-        }
-        int bedIndex=dx==-1&&(dz==0||dz==1)?0:dx==1&&(dz==0||dz==1)?1:dx==-1&&(dz==-2||dz==-1)?2:dx==1&&(dz==-2||dz==-1)?3:-1;
-        if(!b.hall()&&bedIndex>=0&&bedIndex<b.beds()){
-            org.bukkit.block.data.type.Bed bed=(org.bukkit.block.data.type.Bed)Material.WHITE_BED.createBlockData();
-            bed.setFacing(facing);bed.setPart(dz==0||dz==-2?org.bukkit.block.data.type.Bed.Part.FOOT:org.bukkit.block.data.type.Bed.Part.HEAD);d.setBlock(x,h+1,z,bed);
-        }
-        if(dx==0&&dz==-1)d.setBlock(x,h+1,z,Material.TORCH);
-        if(b.hall()&&dx==0&&dz==-2)d.setBlock(x,h+1,z,Material.CRAFTING_TABLE);
-        int roof=4+Math.max(0,rz-az)/2;
-        Material roofing=b.stone()&&b.hall()?Material.SPRUCE_PLANKS:Material.HAY_BLOCK;
-        d.setBlock(x,h+roof,z,roofing);
-        if(ax==rx&&az<=rz&&roof>4)for(int y=4;y<roof;y++)d.setBlock(x,h+y,z,Material.OAK_PLANKS);
     }
     @Override public Location getFixedSpawnLocation(World world,Random random){
         var seat=map.county("c_london");return new Location(world,seat.x()+0.5,map.elevation(seat.x(),seat.z())+1,seat.z()+3.5);

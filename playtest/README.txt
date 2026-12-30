@@ -1,12 +1,12 @@
 BRITANNIA 1066 / 不列颠1066
-v0.12.0 本地测试服（Windows、macOS、Linux）
+v0.13.0 本地测试服（Windows、macOS、Linux）
 
 快速开始
 1. 先安装 Java 21（https://adoptium.net/temurin/releases/?version=21）。
    Minecraft 客户端须为正版 Java Edition 1.21.4。
 2. 将本 ZIP 完整解压到一个全新的文件夹。本版存档格式改变，必须使用全新目录，无需继承旧存档。
    客户端必须安装 Fabric Loader（游戏版本 1.21.4，Loader 0.16.10 或兼容版本），
-   Fabric API 1.21.4 及 britannia1066-client-0.12.0.jar。
+   Fabric API 1.21.4 及 britannia1066-client-0.13.0.jar。
    Fabric 安装器：https://fabricmc.net/use/installer/
    Fabric API：https://modrinth.com/mod/fabric-api/versions?g=1.21.4
    将客户端 JAR 和 Fabric API 放入 Minecraft 的 mods 文件夹，启动 Fabric 配置。
@@ -25,7 +25,7 @@ v0.12.0 本地测试服（Windows、macOS、Linux）
 默认仅监听本机 127.0.0.1，不会自动开放公网或修改防火墙。
 这是本地体验版本，不是可以直接对外开放运营的服务器。
 
-本版新世界：britannia_builders。不要复制旧世界或旧插件数据。
+本版新世界：britannia_castles。不要复制旧世界或旧插件数据。
 
 体验指南
  - 按 O 打开统一领地总览（按键设置可重绑），也可输入 /realm panel；右键「不列颠纪年」打开统一面板，包括战略地图与在线玩家；进入聚落可打开村庄查看/编辑。

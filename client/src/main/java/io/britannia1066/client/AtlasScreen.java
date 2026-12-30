@@ -66,7 +66,7 @@ final class AtlasScreen extends Screen {
     private void reset(){fit=.94*Math.min(areaW/(double)Math.max(1,landX2-landX1+1),areaH/(double)Math.max(1,landZ2-landZ1+1));scale=fit;ox=areaW/2.0-(landX1+landX2)*scale/2;oy=top+areaH/2.0-(landZ1+landZ2)*scale/2;}
     private double zoomLevel(){return scale/fit;}
     private int effective(){return birth?3:rank!=0?rank:zoomLevel()<1.8?1:zoomLevel()<3.6?2:3;}
-    private String group(JsonObject c,int r){return str(c,r==1?"kingdom":r==2?"duchy":"id");}
+    private String group(JsonObject c,int r){return str(c,r==1?"kingdomPolitical":r==2?"duchyPolitical":"id");}
     private int sx(int x){return (int)Math.round(ox+(x-num(data,"x0"))*N/(double)Math.max(1,num(data,"span"))*scale);}
     private int sy(int z){return (int)Math.round(oy+(z-num(data,"z0"))*N/(double)Math.max(1,num(data,"span"))*scale);}
     private boolean inside(double x,double y){return x>=0&&x<areaW&&y>=top&&y<height-bottom;}
@@ -142,9 +142,9 @@ final class AtlasScreen extends Screen {
     @Override public void render(DrawContext c,int mx,int my,float delta){
         layer();labelRects.clear();c.fill(0,0,width,height,0xff24465b);c.enableScissor(0,top,areaW,height-bottom);
         int size=Math.max(1,(int)Math.round(N*scale));c.drawTexture(RenderLayer::getGuiTextured,MAP,(int)Math.round(ox),(int)Math.round(oy),0,0,size,size,N,N,N,N);
-        int grouping=effective();Map<String,int[]> groups=new LinkedHashMap<>();Map<String,String> names=new HashMap<>();
-        for(JsonObject co:counties){String id=group(co,grouping);int[] a=groups.computeIfAbsent(id,k->new int[3]);a[0]+=num(co,"x");a[1]+=num(co,"z");a[2]++;names.put(id,str(co,grouping==1?"kingdomName":grouping==2?"duchyName":"name"));}
-        for(var en:groups.entrySet()){int[] a=en.getValue();label(c,names.get(en.getKey()).replace("伯爵领",""),sx(a[0]/a[2]),sy(a[1]/a[2])-8,GOLD);}
+        int grouping=effective();Map<String,int[]> groups=new LinkedHashMap<>();Map<String,String> names=new HashMap<>(),rulers=new HashMap<>();
+        for(JsonObject co:counties){String id=group(co,grouping);int[] a=groups.computeIfAbsent(id,k->new int[3]);a[0]+=num(co,"x");a[1]+=num(co,"z");a[2]++;names.put(id,str(co,grouping==1?"kingdomPoliticalName":grouping==2?"duchyPoliticalName":"name"));rulers.put(id,str(co,grouping==1?"kingdomPoliticalOwner":grouping==2?"duchyPoliticalOwner":"owner"));}
+        for(var en:groups.entrySet()){int[] a=en.getValue();label(c,names.get(en.getKey()).replace("伯爵领",""),sx(a[0]/a[2]),sy(a[1]/a[2])-8,GOLD);if(mode==1&&grouping<3)label(c,rulers.get(en.getKey()),sx(a[0]/a[2]),sy(a[1]/a[2])+4,PAPER);}
         if(grouping==3&&zoomLevel()>=2.4)for(JsonObject co:counties){
             int fx=sx(num(co,"x")),fy=sy(num(co,"z"));if(inside(fx,fy))HeraldryRenderer.draw(c,str(co,"flag"),fx-8,fy-6,16,10);
         }
@@ -175,7 +175,7 @@ final class AtlasScreen extends Screen {
     private JsonObject county(JsonObject v){return v.has("county")?byId.get(str(v,"county")):v;}
     private List<String> lines(JsonObject s){
         JsonObject co=county(s);if(co==null)return List.of(str(s,"name"));
-        List<String> a=new ArrayList<>();a.add(str(s,"name"));a.add(str(co,"kingdomName")+" · "+str(co,"duchyName"));a.add("领主 / 村长： "+str(s,"owner"));a.add("人口 "+num(s,"pop")+"   粮食 "+num(s,"food"));
+        List<String> a=new ArrayList<>();a.add(str(s,"name"));a.add("法理："+str(co,"kingdomName")+" · "+str(co,"duchyName"));a.add("领主 / 村长： "+str(s,"owner"));if(!birth&&effective()<3){a.add("国王："+str(co,"kingdomOwner"));if(effective()==2&&!str(co,"duchy").equals(str(co,"kingdom")))a.add("公爵："+str(co,"duchyOwner"));}a.add("人口 "+num(s,"pop")+"   粮食 "+num(s,"food"));
         if(s.has("county")){a.add("住房 "+num(s,"housing")+" · "+str(s,"evaluation"));}
         else{a.add("金库 "+str(s,"gold")+"  ·  卫兵 "+num(s,"guards"));a.add("经济 "+num(s,"score"));}
         return a;
