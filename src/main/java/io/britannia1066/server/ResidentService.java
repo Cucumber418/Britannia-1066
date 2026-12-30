@@ -11,7 +11,7 @@ import org.bukkit.block.data.type.*;
 import org.bukkit.block.data.type.Bed;
 import org.bukkit.block.data.Ageable;
 import java.util.Comparator;
-import org.bukkit.block.Barrel;
+import org.bukkit.block.Chest;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
 import org.bukkit.event.entity.*;
@@ -62,12 +62,16 @@ final class ResidentService implements Listener {
             for(Villager v:entities(w,s)){
                 Integer slot=v.getPersistentDataContainer().get(slotKey,PersistentDataType.INTEGER);
                 if(slot==null){old.add(v);continue;}
-                if(roster.stream().noneMatch(p->p.slot()==slot)||found.putIfAbsent(slot,v)!=null){v.remove();agents.remove(v.getUniqueId());}
+                if(roster.stream().noneMatch(p->p.slot()==slot)){
+                    Backpack pack=realm.villages().residents().pack(s.id(),slot);for(var item:pack.contents()){w.dropItemNaturally(v.getLocation(),new ItemStack(Material.valueOf(item.material()),item.amount()));pack.take(item.material(),item.amount());}
+                    v.remove();agents.remove(v.getUniqueId());continue;
+                }
+                if(found.putIfAbsent(slot,v)!=null){v.remove();agents.remove(v.getUniqueId());}
             }
             for(Person p:roster){
                 Villager v=found.get(p.slot());
                 if(v==null&&!old.isEmpty()){v=old.remove(old.size()-1);v.getPersistentDataContainer().set(slotKey,PersistentDataType.INTEGER,p.slot());}
-                if(v==null){Location loc=safe(w,s,s.x()+((p.slot()%5)-2)*2,s.z()+3+p.slot()/5*2);
+                if(v==null){Location loc=safe(w,s,s.x()+((p.slot()%5)-2)*2,s.z()+5+p.slot()/5*2);
                     if(loc==null)continue;
                     v=w.spawn(loc,Villager.class,ent->{ent.getPersistentDataContainer().set(residentKey,PersistentDataType.STRING,s.id());ent.getPersistentDataContainer().set(slotKey,PersistentDataType.INTEGER,p.slot());});
                 }
@@ -237,7 +241,7 @@ final class ResidentService implements Listener {
             int x=s.x()+dx,z=s.z()+dz,y=s.generated()?geography.elevation(x,z)+1:w.getHighestBlockYAt(x,z)+1;
             while(y>w.getMinHeight()+1&&w.getBlockAt(x,y-1,z).isPassable())y--;
             Block b=w.getBlockAt(x,y,z);
-            if(!b.getType().isAir()||!natural(b.getRelative(BlockFace.DOWN).getType())||!b.getRelative(BlockFace.UP).isPassable())continue;
+            if(!(b.getType().isAir()||b.getType()==Material.SHORT_GRASS||b.getType()==Material.FERN)||!natural(b.getRelative(BlockFace.DOWN).getType())||!b.getRelative(BlockFace.UP).isPassable())continue;
             if(realm.villages().buildings(s.id()).stream().anyMatch(q->Math.abs(x-q.x())<=q.halfX()&&Math.abs(z-q.z())<=q.halfZ()))continue;
             b.setType(Material.CHEST,false);if(b.getState() instanceof Chest c){c.getPersistentDataContainer().set(warehouseKey,PersistentDataType.STRING,s.id());c.setCustomName("§6"+s.name()+" · 仓库（0级）");c.update(true,false);}
             warehouses.put(s.id(),b.getLocation());return b;
@@ -251,17 +255,22 @@ final class ResidentService implements Listener {
     }
     private int room(Inventory inv,Material mat){int n=0;for(ItemStack t:inv.getStorageContents())if(t==null||t.getType().isAir())n+=mat.getMaxStackSize();else if(t.isSimilar(new ItemStack(mat)))n+=Math.max(0,mat.getMaxStackSize()-t.getAmount());return n;}
     private boolean approach(Villager v,Block b,double reach){
-        Location loc=b.getLocation().add(.5,.5,.5);if(v.getEyeLocation().distanceSquared(loc)<=reach*reach)return true;
+        Location loc=b.getLocation().add(.5,.5,.5);if(v.getEyeLocation().distanceSquared(loc)<=reach*reach&&(reach>3.0||clearAccess(v.getEyeLocation(),b)))return true;
         World w=b.getWorld();List<Location> options=new ArrayList<>();
         for(int dx=-4;dx<=4;dx++)for(int dz=-4;dz<=4;dz++)for(int dy=-7;dy<=2;dy++){
             if(Math.abs(dx)+Math.abs(dz)==0)continue;int yy=b.getY()+dy;if(yy<=w.getMinHeight()||yy>=w.getMaxHeight()-2)continue;
             Block feet=w.getBlockAt(b.getX()+dx,yy,b.getZ()+dz);
             if(!feet.isPassable()||!feet.getRelative(BlockFace.UP).isPassable()||!feet.getRelative(BlockFace.DOWN).getType().isSolid()||feet.getType()==Material.WATER)continue;
-            Location candidate=feet.getLocation().add(.5,0,.5);if(candidate.clone().add(0,1.4,0).distanceSquared(loc)<=reach*reach)options.add(candidate);
+            Location candidate=feet.getLocation().add(.5,0,.5);if(candidate.clone().add(0,1.4,0).distanceSquared(loc)<=reach*reach&&(reach>3.0||clearAccess(candidate.clone().add(0,1.4,0),b)))options.add(candidate);
         }
         options.sort(Comparator.comparingDouble(q->q.distanceSquared(v.getLocation())));
         for(Location target:options.stream().limit(12).toList())if(v.getPathfinder().moveTo(target,1.0))break;
         return false;
+    }
+    private boolean clearAccess(Location eye,Block block){
+        var delta=block.getLocation().add(.5,.5,.5).toVector().subtract(eye.toVector());double n=delta.length();if(n<.05)return true;
+        var result=block.getWorld().rayTraceBlocks(eye,delta.normalize(),n,FluidCollisionMode.NEVER,true);
+        return result==null||block.equals(result.getHitBlock());
     }
     private void duty(Person p,String message){realm.villages().residents().duty(p,message);}
     // Only mutate physical inventories after the resident has actually walked into reach.
@@ -328,6 +337,10 @@ final class ResidentService implements Listener {
         best.setType(Material.AIR,false);a.resource=null;v.swingMainHand();realm.villages().residents().energy(p,-3);a.delivery=true;
     }
     private boolean markedNear(int x,int z,Site s){Location l=warehouses.get(s.id());return l!=null&&Math.abs(x-l.getBlockX())<=1&&Math.abs(z-l.getBlockZ())<=1;}
+    Location warehouseLocation(String id){
+        World w=world();Site s=realm.villages().site(id);if(w==null||s==null||!loaded(w,s))return warehouses.get(id);
+        Block b=warehouse(w,s,true);return b==null?null:b.getLocation();
+    }
     void warehouse(Player p,String id){
         Site s=realm.villages().site(id);World w=world();if(s==null||w==null||p.getWorld()!=w)return;
         for(Block b:stores(w,s)){Inventory inv=storage(b);if(inv!=null&&p.getLocation().distanceSquared(b.getLocation())<=100){p.openInventory(inv);return;}}
@@ -424,11 +437,18 @@ final class ResidentService implements Listener {
         }
         if(realm.villages().construction().upgrade(id,b)){plugin.saveNow();p.sendMessage("§a升级已加入村庄建造队列。");}else p.sendMessage("§c该建筑正在升级或队列已满。");
     }
-    boolean starterSpace(Player p,int x,int y,int z){World w=p.getWorld();
+    List<String> starterIssues(Player p,int x,int y,int z){
+        World w=p.getWorld();List<String> issues=new ArrayList<>();boolean flat=true,clear=true,permission=true;
+        if(y<=w.getMinHeight()||y+5>=w.getMaxHeight())return List.of("高度超出可建造范围");
         for(int a=-2;a<=2;a++)for(int b=-3;b<=3;b++){
-            if(!natural(w.getBlockAt(x+a,y,z+b).getType())||!realm.canBuild(p.getUniqueId(),x+a,z+b))return false;
-            for(int h=1;h<=5;h++)if(!w.getBlockAt(x+a,y+h,z+b).isPassable()||w.getBlockAt(x+a,y+h,z+b).isLiquid())return false;
-        }return true;
+            if(!natural(w.getBlockAt(x+a,y,z+b).getType()))flat=false;
+            if(!realm.canBuild(p.getUniqueId(),x+a,z+b))permission=false;
+            for(int h=1;h<=5;h++){Block block=w.getBlockAt(x+a,y+h,z+b);if(!block.isPassable()||block.isLiquid())clear=false;}
+        }
+        if(!flat)issues.add("地面不平整：需要5×7格自然地面");
+        if(!clear)issues.add("上方5格需无建筑、树干或积水");
+        if(!permission)issues.add("部分场地位于无权限城堡区");
+        return List.copyOf(issues);
     }
     void starter(World w,Site s,int y){int x=s.x(),z=s.z();
         for(var q:Construction.starterPlan())w.getBlockAt(x+q.dx(),y+q.dy(),z+q.dz()).setBlockData(data(q.block()),false);

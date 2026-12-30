@@ -49,11 +49,10 @@ final class CharterService implements Listener {
             return new Assessment("claim","claim|"+site.id(),site.name(),free,List.copyOf(costs),List.copyOf(issues));
         }
         if(world){
-            if(!realm.villages().canFound(x,z)){
-                if(realm.villages().sites().stream().anyMatch(v->Math.abs(v.x()-x)<150&&Math.abs(v.z()-z)<150))issues.add("距已有聚落不足150格");
-                else issues.add("必须是伯爵领内的陆地，不能在河湖或海域");
-            }
-            if(!plugin.residents().starterSpace(p,x,y,z))issues.add("需要平整的5×7格土地、上方5格净空及建造权限");
+            if(realm.geography().countyAt(x,z)==null)issues.add("不在任何伯爵领的陆地上");
+            if(Terrain.lake(realm.geography(),x,z)!=null||Terrain.river(x,z))issues.add("选址位于河湖水域");
+            if(realm.villages().sites().stream().anyMatch(v->Math.abs(v.x()-x)<150&&Math.abs(v.z()-z)<150))issues.add("距已有聚落不足150格");
+            issues.addAll(plugin.residents().starterIssues(p,x,y,z));
         }
         Map<String,Integer> required=new TreeMap<>(Construction.cost(Construction.starterPlan()));required.put("WHEAT",32);
         required.forEach((k,n)->costs.add(new Cost(k,"",count(p.getInventory(),Material.valueOf(k)),free?0:n)));

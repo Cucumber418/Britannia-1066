@@ -283,6 +283,7 @@ public final class MedievalUI implements Listener {
         JsonObject json=new JsonObject();json.addProperty("type","plan");json.addProperty("token",m.token);json.addProperty("context",id);json.addProperty("title",site.name());
         json.addProperty("cx",site.x());json.addProperty("cz",site.z());json.addProperty("r",VillageEconomy.RADIUS);json.addProperty("edit",edit);json.addProperty("local",local);json.addProperty("pop",v.population());json.addProperty("beds",v.beds());json.addProperty("food",v.food());
         json.addProperty("flag",realm.flag(id).encode());json.addProperty("evaluation",v.evaluation());
+        Location storage=plugin.residents().warehouseLocation(id);if(storage!=null){json.addProperty("warehouseX",storage.getBlockX());json.addProperty("warehouseZ",storage.getBlockZ());}
         StringBuilder tiles=new StringBuilder();for(int z=-48;z<48;z+=3)for(int x=-48;x<48;x+=3){int wx=site.x()+x+1,wz=site.z()+z+1;var layout=site.generated()?geography.layout(id):null;
             int h=geography.elevation(wx,wz);var zone=Ecology.zone(geography,wx,wz,h);
             char tile=layout!=null&&layout.path(wx,wz)?'p':zone==Ecology.Zone.OCEAN||zone==Ecology.Zone.DEEP_OCEAN||zone==Ecology.Zone.LAKE||zone==Ecology.Zone.RIVER?'w':zone==Ecology.Zone.FOREST||zone==Ecology.Zone.DARK_FOREST||zone==Ecology.Zone.BIRCH_FOREST||zone==Ecology.Zone.TAIGA?'t':'g';tiles.append(tile);}

@@ -64,6 +64,7 @@ final class SettlementScreen extends Screen {
         for(int z=0;z<32;z++)for(int x=0;x<32;x++){int at=z*32+x;char t=at<tiles.length()?tiles.charAt(at):'g';int color=switch(t){case 'w'->0xff638d9b;case 'p'->0xffc8b185;case 't'->0xff647b50;default->((x+z)%2==0?0xff8c9c66:0xff8a9a64);};int a=mapX+x*mapSize/32,b=mapY+z*mapSize/32;c.fill(a,b,mapX+(x+1)*mapSize/32,mapY+(z+1)*mapSize/32,color);}
         for(JsonObject b:list("buildings"))rect(c,b,false,selected.equals(str(b,"id")));
         for(JsonObject b:list("queue"))if(str(b,"target").isEmpty())rect(c,b,true,queued.equals(str(b,"id")));
+        if(data.has("warehouseX")){int wx=px(num(data,"warehouseX")),wz=pz(num(data,"warehouseZ"));c.fill(wx-3,wz-3,wx+4,wz+4,0xff3b2e18);c.fill(wx-2,wz-2,wx+3,wz+3,0xfff1ce74);if(mx>=wx-4&&mx<=wx+4&&my>=wz-4&&my<=wz+4)text(c,"0级仓库",wx+5,wz-5,0xfff8e6be);}
         if(plot){JsonObject t=list("types").get(type),st=t.getAsJsonArray("styles").get(style).getAsJsonObject();int rx=num(st,"rx"),rz=num(st,"rz");int a=px(sx-rx),b=pz(sz-rz),w=Math.max(2,px(sx+rx+1)-a),h=Math.max(2,pz(sz+rz+1)-b);c.fill(a,b,a+w,b+h,0x88e7d594);c.drawBorder(a,b,w,h,0xffffe9a9);}
         if(client!=null&&client.player!=null){int x=px(client.player.getBlockX()),z=pz(client.player.getBlockZ());if(x>=mapX&&x<mapX+mapSize&&z>=mapY&&z<mapY+mapSize){c.fill(x-2,z-2,x+3,z+3,0xfffbf5eb);c.fill(x-1,z-1,x+2,z+2,0xff274638);}}
         c.disableScissor();text(c,"N",mapX+mapSize-10,mapY+3,GOLD);
