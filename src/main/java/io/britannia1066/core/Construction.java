@@ -5,7 +5,7 @@ import java.util.*;
 /** Original modest medieval structures; inventories are checked by the server before each block is placed. */
 public final class Construction {
     public enum Type{
-        COTTAGE("民居"), GRANARY("粮仓"), WORKSHOP("工匠作坊"), SMITHY("铁匠铺"), GUARDHOUSE("卫兵岗亭"), STOREHOUSE("仓库"), MARKET("市场"), FARM("农田"), WALL("东西城墙"), WALL_NS("南北城墙");
+        COTTAGE("民居"), GRANARY("粮仓"), WORKSHOP("建造部门"), SMITHY("铁匠铺"), GUARDHOUSE("卫兵营地"), STOREHOUSE("仓库"), MARKET("市场"), FARM("农田"), WALL("东西城墙"), WALL_NS("南北城墙"), WOODCAMP("伐木营地"), MINE("矿井");
         public final String label;Type(String label){this.label=label;}
     }
     public enum Style{
@@ -35,13 +35,13 @@ public final class Construction {
         public int capacity(){return beds+(type==Type.COTTAGE?level-1:0);}
         public String effect(){return switch(type){
             case COTTAGE->"床位 "+capacity()+" 张";
-            case FARM->"粮食产出 +"+(level-1)*15+"%";
+            case FARM->"农民岗位 "+level+" · 粮食产出 +"+(level-1)*15+"%";
             case GRANARY->"粮食储存上限 +"+level*48;
-            case WORKSHOP->"工匠产出及施工速度 +"+(level-1)*15+"%";
+            case WORKSHOP->"建造工岗位 "+level+" · 施工效率提升";
             case SMITHY->"矿石与工艺产出 +"+(level-1)*15+"%";
-            case STOREHOUSE->"木材与矿石物流 +"+(level-1)*10+"%";
+            case STOREHOUSE->"搬运工岗位 "+level;
             case MARKET->"交易产出 +"+(level-1)*15+"%";
-            case GUARDHOUSE->"卫兵攻击 +"+(level-1)+" 点";case WALL,WALL_NS->"墙体高度 "+(level+2)+" 格";
+            case GUARDHOUSE->"卫兵岗位 "+level+" · 攻击 +"+(level-1)+" 点";case WOODCAMP->"伐木工岗位 "+level;case MINE->"矿工岗位 "+level+" · 3×3 竖井";case WALL,WALL_NS->"墙体高度 "+(level+2)+" 格";
         };}
         private Placement local(int u,int dy,int v,String block,String cost){int dx=switch(rotation){case 0->u;case 1->-v;case 2->-u;default->v;},dz=switch(rotation){case 0->v;case 1->u;case 2->-v;default->-u;};return new Placement(dx,dy,dz,block,cost);}
         public List<Placement> upgradePlan(){
@@ -79,6 +79,7 @@ public final class Construction {
                 else p.add(new Placement(x,0,z,"FARMLAND","DIRT"));
             }
             for(int x=-3;x<=3;x++)for(int z=-4;z<=4;z++)if(x!=0)p.add(new Placement(x,1,z,"WHEAT","WHEAT_SEEDS"));
+            add(p,0,1,5,"CHEST");
             return List.copyOf(p);
         }
         for(int x=-3;x<=3;x++)for(int z=-4;z<=4;z++)add(p,x,0,z,"COBBLESTONE");
@@ -93,9 +94,11 @@ public final class Construction {
             p.add(new Placement(x,1,0,"BED_FOOT","WHITE_BED"));p.add(new Placement(x,1,1,"BED_HEAD",""));
         }else switch(type){
             case GRANARY,STOREHOUSE -> {add(p,-2,1,-2,"BARREL");add(p,2,1,-2,"CHEST");}
-            case WORKSHOP -> {add(p,-2,1,-2,"CRAFTING_TABLE");add(p,2,1,-2,"STONECUTTER");}
+            case WORKSHOP -> {add(p,-2,1,-2,"CRAFTING_TABLE");add(p,2,1,-2,"CHEST");}
             case SMITHY -> {add(p,-2,1,-2,"SMITHING_TABLE");add(p,2,1,-2,"FURNACE");}
-            case GUARDHOUSE -> {add(p,-2,1,-2,"BARREL");add(p,2,1,-2,"FLETCHING_TABLE");}
+            case GUARDHOUSE -> {add(p,-2,1,-2,"CHEST");add(p,2,1,-2,"FLETCHING_TABLE");}
+            case WOODCAMP -> {add(p,-2,1,-2,"CHEST");add(p,2,1,-2,"CRAFTING_TABLE");}
+            case MINE -> {add(p,-2,1,-2,"CHEST");add(p,2,1,-2,"CRAFTING_TABLE");}
             case MARKET -> {add(p,-2,1,-2,"BARREL");add(p,2,1,-2,"CARTOGRAPHY_TABLE");}
             default -> {}
         }
@@ -158,6 +161,7 @@ public final class Construction {
         }
         for(int x=-2;x<=2;x++)for(int z=-3;z<=3;z++)add(p,x,4,z,"OAK_PLANKS");
         for(int x:new int[]{-1,1}){p.add(new Placement(x,1,0,"BED_FOOT","WHITE_BED"));p.add(new Placement(x,1,1,"BED_HEAD",""));}
+        p.add(new Placement(0,1,-2,"BED_FOOT","WHITE_BED"));p.add(new Placement(0,1,-1,"BED_HEAD",""));
         return List.copyOf(p);
     }
     public void starter(String c,int x,int y,int z){List<Placement> plan=starterPlan();queues.computeIfAbsent(c,k->new ArrayList<>()).add(new Order(nextId++,Type.COTTAGE,Style.THATCH,x,y,z,plan.size(),"已完工","",1,plan));}

@@ -62,6 +62,7 @@ final class SettlementScreen extends Screen {
         c.fill(mapX-3,mapY-3,mapX+mapSize+3,mapY+mapSize+3,0xffc1a576);c.drawBorder(mapX-3,mapY-3,mapSize+6,mapSize+6,0xff695231);
         c.enableScissor(mapX,mapY,mapX+mapSize,mapY+mapSize);String tiles=str(data,"tiles");
         for(int z=0;z<32;z++)for(int x=0;x<32;x++){int at=z*32+x;char t=at<tiles.length()?tiles.charAt(at):'g';int color=switch(t){case 'w'->0xff638d9b;case 'p'->0xffc8b185;case 't'->0xff647b50;default->((x+z)%2==0?0xff8c9c66:0xff8a9a64);};int a=mapX+x*mapSize/32,b=mapY+z*mapSize/32;c.fill(a,b,mapX+(x+1)*mapSize/32,mapY+(z+1)*mapSize/32,color);}
+        for(JsonObject b:list("buildings"))if(b.has("zx1")){int x=px(num(b,"zx1")),z=pz(num(b,"zz1")),w=Math.max(2,px(num(b,"zx2")+1)-x),h=Math.max(2,pz(num(b,"zz2")+1)-z);c.fill(x,z,x+w,z+h,0x4557b45a);c.drawBorder(x,z,w,h,0xffa8c989);}
         for(JsonObject b:list("buildings"))rect(c,b,false,selected.equals(str(b,"id")));
         for(JsonObject b:list("queue"))if(str(b,"target").isEmpty())rect(c,b,true,queued.equals(str(b,"id")));
         if(data.has("warehouseX")){int wx=px(num(data,"warehouseX")),wz=pz(num(data,"warehouseZ"));c.fill(wx-3,wz-3,wx+4,wz+4,0xff3b2e18);c.fill(wx-2,wz-2,wx+3,wz+3,0xfff1ce74);if(mx>=wx-4&&mx<=wx+4&&my>=wz-4&&my<=wz+4)text(c,"0级仓库",wx+5,wz-5,0xfff8e6be);}
@@ -74,6 +75,10 @@ final class SettlementScreen extends Screen {
         JsonObject b=get("buildings",selected),q=get("queue",queued);
         if(b!=null){
             text(c,str(b,"name")+" · "+num(b,"level")+"级",x,y,GOLD);y+=14;text(c,fit(str(b,"effect"),w),x,y,INK);y+=14;
+            if(b.has("posts")){text(c,fit("岗位 "+str(b,"posts"),w),x,y,GOLD);y+=13;}
+            if(b.has("policy")){text(c,fit(str(b,"policy"),w),x,y,DIM);y+=12;if(b.has("guardAction")){button(c,"切换卫兵政策",x,y,w,16,true,false,()->RealmClient.click(token,num(b,"guardAction")),mx,my,true);y+=19;}}
+            if(b.has("zone")){text(c,fit("伐木区 "+str(b,"zone"),w),x,y,DIM);y+=12;if(b.has("wandAction")){button(c,"领取选区魔棒",x,y,w,16,true,false,()->RealmClient.click(token,num(b,"wandAction")),mx,my,true);y+=19;}}
+            if(b.has("mineProgress")){text(c,"竖井开掘 "+num(b,"mineProgress")+"%",x,y,GOLD);y+=12;}
             String pending=str(b,"pending");if(!pending.isEmpty()){text(c,fit(pending,w),x,y,DIM);y+=13;}
             else if(num(b,"upgrade")>=0){text(c,"升级至 "+(num(b,"level")+1)+"级",x,y,GOLD);y+=13;y=cost(c,b.getAsJsonArray("cost"),x,y);button(c,"加入升级队列",x,y,w,17,true,false,()->RealmClient.click(token,num(b,"upgrade")),mx,my,true);y+=22;}
             else{text(c,num(b,"level")>=3?"已达最高等级":"仅管理者可升级",x,y,DIM);y+=14;}

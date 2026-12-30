@@ -62,14 +62,17 @@ final class CompactScreen extends Screen {
         int bw=(width-24)/2;btn(g,"取消",10,height-22,bw,17,true,mx,my,this::close);btn(g,founding()?"确认新建":"确认接管",14+bw,height-22,bw,17,ok,mx,my,()->RealmClient.found(token(),founding()?name.getText():"claim"));
     }
     private void drawPerson(DrawContext g,int mx,int my){
-        text(g,str("name")+"  ·  "+str("job"),8,22,width-16,GOLD);int stamina=num("stamina");text(g,"体力 "+stamina+"/100    效率 "+num("efficiency")+"%    最适合 "+str("best"),8,35,width-16,INK);
-        g.fill(8,46,width-8,49,0xff111b14);g.fill(8,46,8+(width-16)*stamina/100,49,stamina<25?RED:GREEN);
-        text(g,str("duty"),8,53,width-16,DIM);
-        int mid=width/2,cell=18;boolean side=width>=276||height<270;int jw=side?mid-12:width-16,jobCols=2,jobW=(jw-4)/2,y=66;
-        text(g,bool(data,"manager")?"职业 · 点击指派":"职业 · 查看适性",8,y,jw,GOLD);
-        int j=0;for(JsonElement e:arr("jobs")){JsonObject r=e.getAsJsonObject();int x=8+(j%jobCols)*(jobW+4),yy=y+12+j/jobCols*21;boolean current=bool(r,"current"),manager=bool(data,"manager"),hover=mx>=x&&mx<x+jobW&&my>=yy&&my<yy+19;
+        text(g,str("name")+"  ·  "+str("job"),8,22,width-16,GOLD);int stamina=num("stamina"),hunger=num("hunger");
+        int meterW=(width-22)/2;text(g,"体力 "+stamina+"/100",8,35,meterW,INK);text(g,"饱食 "+hunger+"/100",14+meterW,35,meterW,INK);
+        g.fill(8,46,8+meterW,49,0xff111b14);g.fill(8,46,8+meterW*stamina/100,49,stamina<25?RED:GREEN);
+        g.fill(14+meterW,46,14+meterW*2,49,0xff111b14);g.fill(14+meterW,46,14+meterW+meterW*hunger/100,49,hunger<25?RED:0xffd5b16b);
+        text(g,"岗位："+str("workplace"),8,53,width-16,GOLD);text(g,str("duty"),8,64,width-16,DIM);
+        int mid=width/2,cell=18;boolean side=width>=276||height<270;int jw=side?mid-12:width-16,jobCols=2,jobW=(jw-4)/2,y=78;
+        text(g,bool(data,"manager")?"岗位 · 空缺/总数":"岗位 · 查看适性",8,y,jw,GOLD);
+        int j=0;for(JsonElement e:arr("jobs")){JsonObject r=e.getAsJsonObject();int x=8+(j%jobCols)*(jobW+4),yy=y+12+j/jobCols*21;boolean current=bool(r,"current"),manager=bool(data,"manager")&&bool(r,"available"),hover=mx>=x&&mx<x+jobW&&my>=yy&&my<yy+19;
             panel(g,x,yy,jobW,19,current?0xff395440:hover&&manager?0xff39473b:PANEL,current?GREEN:EDGE);
-            g.drawItem(stack(RealmClient.str(r,"material")),x+1,yy+1);text(g,RealmClient.str(r,"name")+" "+RealmClient.num(r,"aptitude")+(current?" ✓":""),x+19,yy+5,jobW-21,current?GREEN:INK);
+            g.drawItem(stack(RealmClient.str(r,"material")),x+1,yy+1);text(g,RealmClient.str(r,"name")+" "+RealmClient.num(r,"aptitude")+(current?" ✓":""),x+19,yy+5,jobW-21,current?GREEN:bool(r,"available")?INK:DIM);
+            if(hover)tip=RealmClient.str(r,"name")+" · 适性 "+RealmClient.num(r,"aptitude")+" · 可选 "+RealmClient.num(r,"vacancy")+"/"+RealmClient.num(r,"total")+(bool(r,"available")?"":" · 无空缺");
             if(manager)hits.add(new Hit(x,yy,jobW,19,()->RealmClient.click(token(),RealmClient.num(r,"slot"))));j++;
         }
         int packX=side?mid+4:8,packY=side?y:y+101;int available=side?width-packX-8:width-16;cell=Math.max(10,Math.min(19,available/9));
@@ -77,7 +80,7 @@ final class CompactScreen extends Screen {
         for(int i=0;i<36;i++){int x=packX+i%9*cell,yy=packY+12+i/9*cell;panel(g,x,yy,cell,cell,0xff101b15,0xff53624e);JsonObject r=contents.get(i);
             if(r!=null){String mat=RealmClient.str(r,"material");int count=RealmClient.num(r,"amount");ItemStack item=stack(mat);item.setCount(count);g.getMatrices().push();g.getMatrices().translate(x+1,yy+1,0);float scale=Math.min(1f,(cell-2)/16f);g.getMatrices().scale(scale,scale,1);g.drawItem(item,0,0);g.drawStackOverlay(textRenderer,item,0,0);g.getMatrices().pop();if(mx>=x&&mx<x+cell&&my>=yy&&my<yy+cell)tip=itemName(mat)+" × "+count;}
         }
-        int bw=(width-24)/2;btn(g,"村民名册",8,height-22,bw,17,true,mx,my,()->RealmClient.click(token(),49));btn(g,"交易",12+bw,height-22,bw,17,true,mx,my,()->RealmClient.click(token(),40));
+        int bw=(width-24)/2;btn(g,"村民名册",8,height-22,bw,17,true,mx,my,()->RealmClient.click(token(),49));btn(g,"岗位物资箱",12+bw,height-22,bw,17,bool(data,"manager")&&!str("job").equals("待业"),mx,my,()->RealmClient.click(token(),40));
     }
     @Override public boolean mouseClicked(double x,double y,int button){if(button==0)for(Hit hit:hits)if(hit.contains(x,y)){hit.action.run();return true;}return super.mouseClicked(x,y,button);}
     @Override public void tick(){if(++ticks%80==0)RealmClient.refresh(token());}

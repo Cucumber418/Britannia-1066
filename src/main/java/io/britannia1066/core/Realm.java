@@ -260,7 +260,7 @@ public final class Realm {
         return Result.yes(enabled?"卫兵就地执法已开启":"卫兵就地执法已关闭");
     }
     public void save(Path path)throws IOException{
-        Properties prop=new Properties();prop.setProperty("geography.version","5");
+        Properties prop=new Properties();prop.setProperty("geography.version","6");
         owners.forEach((k,v)->prop.setProperty("owner."+k,v));
         flags.forEach((k,v)->prop.setProperty("flag."+k,v.encode()));
         primaryTitles.forEach((k,v)->prop.setProperty("primary."+k,v));
@@ -290,7 +290,7 @@ public final class Realm {
     public static Realm load(Geography map,Path path)throws IOException{
         Realm r=new Realm(map);if(!Files.exists(path))return r;
         Properties p=new Properties();try(InputStream in=Files.newInputStream(path)){p.load(in);}
-        if(!"5".equals(p.getProperty("geography.version")))throw new IOException("旧版地理坐标不兼容，请使用全新测试服目录；旧存档不会被覆盖。");
+        if(!"6".equals(p.getProperty("geography.version")))throw new IOException("旧版地理坐标不兼容，请使用全新测试服目录；旧存档不会被覆盖。");
         for(String id:map.titles().keySet())r.owners.put(id,p.getProperty("owner."+id,r.owner(id)));
         for(String k:p.stringPropertyNames()){
             if(k.startsWith("player.")&&k.endsWith(".name")){

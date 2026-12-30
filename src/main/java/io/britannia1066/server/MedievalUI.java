@@ -60,7 +60,7 @@ public final class MedievalUI implements Listener {
     void shutdown(){active.clear();hudRevision.clear();}
     private void refresh(Player p){
         var q=realm.profile(p.getUniqueId());if(q==null||!plugin.gate().ready(p))return;
-        County c=p.getWorld().getName().equals(plugin.getConfig().getString("world","britannia_logistics"))?geography.countyAt(p.getLocation().getBlockX(),p.getLocation().getBlockZ()):null;
+        County c=p.getWorld().getName().equals(plugin.getConfig().getString("world","britannia_workforce"))?geography.countyAt(p.getLocation().getBlockX(),p.getLocation().getBlockZ()):null;
         String area=c==null?"海域 · 未属领地":geography.title(geography.title(c.id()).parent()).name()+" - "+geography.title(c.id()).name();
         String primary=realm.primaryTitle(p.getUniqueId()),name=realm.primaryName(p.getUniqueId());
         chatTitles.put(p.getUniqueId(),name);
@@ -283,7 +283,7 @@ public final class MedievalUI implements Listener {
         JsonObject json=new JsonObject();json.addProperty("type","plan");json.addProperty("token",m.token);json.addProperty("context",id);json.addProperty("title",site.name());
         json.addProperty("cx",site.x());json.addProperty("cz",site.z());json.addProperty("r",VillageEconomy.RADIUS);json.addProperty("edit",edit);json.addProperty("local",local);json.addProperty("pop",v.population());json.addProperty("beds",v.beds());json.addProperty("food",v.food());
         json.addProperty("flag",realm.flag(id).encode());json.addProperty("evaluation",v.evaluation());
-        Location storage=plugin.residents().warehouseLocation(id);if(storage!=null){json.addProperty("warehouseX",storage.getBlockX());json.addProperty("warehouseZ",storage.getBlockZ());}
+        realm.villages().reconcile(id);Location storage=plugin.residents().warehouseLocation(id);if(storage!=null){json.addProperty("warehouseX",storage.getBlockX());json.addProperty("warehouseZ",storage.getBlockZ());}
         StringBuilder tiles=new StringBuilder();for(int z=-48;z<48;z+=3)for(int x=-48;x<48;x+=3){int wx=site.x()+x+1,wz=site.z()+z+1;var layout=site.generated()?geography.layout(id):null;
             int h=geography.elevation(wx,wz);var zone=Ecology.zone(geography,wx,wz,h);
             char tile=layout!=null&&layout.path(wx,wz)?'p':zone==Ecology.Zone.OCEAN||zone==Ecology.Zone.DEEP_OCEAN||zone==Ecology.Zone.LAKE||zone==Ecology.Zone.RIVER?'w':zone==Ecology.Zone.FOREST||zone==Ecology.Zone.DARK_FOREST||zone==Ecology.Zone.BIRCH_FOREST||zone==Ecology.Zone.TAIGA?'t':'g';tiles.append(tile);}
@@ -291,8 +291,15 @@ public final class MedievalUI implements Listener {
         JsonArray structures=new JsonArray();int slot=1000;
         for(var b:realm.villages().buildings(id)){
             JsonObject o=new JsonObject();o.addProperty("id",b.id());o.addProperty("name",b.name());o.addProperty("kind",b.type().name());o.addProperty("x",b.x());o.addProperty("z",b.z());o.addProperty("rx",b.halfX());o.addProperty("rz",b.halfZ());o.addProperty("level",b.level());o.addProperty("effect",b.effect());
+            var job=Workplaces.job(b.type());if(job!=Residents.Job.UNEMPLOYED){
+                long occupied=realm.villages().residents().people(id,v.population()).stream().filter(q->q.post().startsWith(b.id()+"@")).count();
+                o.addProperty("posts",realm.villages().workplaces().active(id,b.id())?occupied+"/"+Math.max(1,b.level())+" "+job.label:"建筑缺失 · 岗位停用");
+                if(b.type()==Construction.Type.GUARDHOUSE){o.addProperty("policy",realm.villages().workplaces().mode(id).label);if(edit){o.addProperty("guardAction",slot);m.actions.put(slot++,"guardmode");}}
+                if(b.type()==Construction.Type.WOODCAMP){var zone=realm.villages().workplaces().zone(id,b.id());o.addProperty("zone",zone==null?"未划定":zone.width()+"×"+zone.depth()+" 格");if(zone!=null){o.addProperty("zx1",zone.x1());o.addProperty("zz1",zone.z1());o.addProperty("zx2",zone.x2());o.addProperty("zz2",zone.z2());}if(edit){o.addProperty("wandAction",slot);m.actions.put(slot++,"wand:"+b.id());}}
+                if(b.type()==Construction.Type.MINE)o.addProperty("mineProgress",realm.villages().workplaces().mine(id,b.id()).percent());
+            }
             var pending=realm.villages().construction().pending(id,b.id());o.addProperty("pending",pending==null?"":pending.status()+" "+pending.progress()+"/"+pending.total());
-            o.addProperty("upgrade",edit&&b.level()<3&&pending==null?slot:-1);if(edit&&b.level()<3&&pending==null)m.actions.put(slot,"upgrade:"+b.id());slot++;
+            o.addProperty("upgrade",edit&&!b.id().startsWith("base_")&&b.level()<3&&pending==null?slot:-1);if(edit&&!b.id().startsWith("base_")&&b.level()<3&&pending==null)m.actions.put(slot,"upgrade:"+b.id());slot++;
             JsonArray costs=new JsonArray();Construction.cost(b.upgradePlan()).forEach((k,n)->costs.add(k+" × "+n));o.add("cost",costs);structures.add(o);
         }
         json.add("buildings",structures);JsonArray orders=new JsonArray();
@@ -481,32 +488,49 @@ public final class MedievalUI implements Listener {
         if(!site.primary()&&site.owner().equals("npc"))button(m,46,Material.GOLD_NUGGET,"§e接管NPC村庄","claim","§7首次免费；此后100金币、50声望门槛","§7冒险者最多拥有2村");
         button(m,49,Material.BARRIER,"§e返回鸟瞰图","plan");show(p,m);
     }
-    private static Material jobIcon(Residents.Job j){return switch(j){case FARMER->Material.WHEAT;case WOODCUTTER->Material.IRON_AXE;case MINER->Material.IRON_PICKAXE;case SMITH->Material.ANVIL;case TRADER->Material.EMERALD;case BUILDER->Material.OAK_PLANKS;case GUARD->Material.SHIELD;case LABORER->Material.STICK;};}
+    private static Material jobIcon(Residents.Job j){return switch(j){case FARMER->Material.WHEAT;case WOODCUTTER->Material.IRON_AXE;case MINER->Material.IRON_PICKAXE;case HAULER->Material.CHEST;case BUILDER->Material.OAK_PLANKS;case GUARD->Material.IRON_SWORD;case UNEMPLOYED->Material.GRAY_DYE;};}
     private void people(Player p,String id){
-        var v=realm.villages().village(id);if(v==null)return;Menu m=menu(p,Kind.PEOPLE,id,54,"§6§l"+realm.villages().name(id)+" · 村民");
+        var v=realm.villages().village(id);if(v==null)return;realm.villages().reconcile(id);Menu m=menu(p,Kind.PEOPLE,id,54,"§6§l"+realm.villages().name(id)+" · 村民");
         int i=0;for(var person:realm.villages().residents().people(id,v.population())){
-            int slot=person.slot(),pos=i++;button(m,10+(pos/7)*9+pos%7,jobIcon(person.job()),"§e"+person.name()+" · "+person.job().label,"person:"+slot,"§7体力 "+person.stamina()+"/100","§7本职适性 "+person.aptitude(person.job())+"/100","§7"+realm.villages().residents().duty(person));
+            int slot=person.slot(),pos=i++;button(m,10+(pos/7)*9+pos%7,jobIcon(person.job()),"§e"+person.name()+" · "+person.job().label,"person:"+slot,"§7体力 "+person.stamina()+" · 饱食 "+person.hunger(),"§7本职适性 "+person.aptitude(person.job())+"/100","§7"+realm.villages().residents().duty(person));
         }
         button(m,49,Material.BARRIER,"§e返回公告栏","back");show(p,m);
     }
     void person(Player p,String id,int slot){
-        var village=realm.villages().village(id);if(village==null)return;var person=realm.villages().residents().person(id,slot,village.population());if(person==null)return;
+        var village=realm.villages().village(id);if(village==null)return;realm.villages().reconcile(id);var person=realm.villages().residents().person(id,slot,village.population());if(person==null)return;
         Menu m=new Menu(Kind.PERSON,id+"|"+slot,p.getUniqueId());m.token=++tokenCounter;active.put(p.getUniqueId(),m);
         JsonObject json=new JsonObject();json.addProperty("type","resident");json.addProperty("token",m.token);json.addProperty("context",m.context);
-        json.addProperty("name",person.name());json.addProperty("job",person.job().label);json.addProperty("stamina",person.stamina());json.addProperty("best",person.best().label);json.addProperty("efficiency",person.efficiency());json.addProperty("duty",realm.villages().residents().duty(person));
+        json.addProperty("name",person.name());json.addProperty("job",person.job().label);json.addProperty("stamina",person.stamina());json.addProperty("hunger",person.hunger());var workplace=realm.villages().workplace(person);json.addProperty("workplace",workplace==null?(person.job()==Residents.Job.UNEMPLOYED?"未分配":"待建筑就绪"):workplace.name()+" ("+workplace.x()+", "+workplace.z()+")");json.addProperty("best",person.best().label);json.addProperty("efficiency",person.efficiency());json.addProperty("duty",realm.villages().residents().duty(person));
         boolean manager=plugin.residents().manager(p,id);json.addProperty("manager",manager);
-        JsonArray jobs=new JsonArray();for(var j:Residents.Job.values()){JsonObject row=new JsonObject();row.addProperty("name",j.label);row.addProperty("material",jobIcon(j).name());row.addProperty("aptitude",person.aptitude(j));row.addProperty("current",j==person.job());row.addProperty("slot",j.ordinal());jobs.add(row);if(manager)m.actions.put(j.ordinal(),"job:"+j.name());}json.add("jobs",jobs);
+        var posts=realm.villages().posts(id);var roster=realm.villages().residents().people(id,village.population());
+        JsonArray jobs=new JsonArray();for(var j:Residents.Job.values()){
+            long vacant=posts.stream().filter(q->q.job()==j&&roster.stream().noneMatch(r->r.slot()!=slot&&r.post().equals(q.id()))).count();
+            long total=posts.stream().filter(q->q.job()==j).count();
+            JsonObject row=new JsonObject();row.addProperty("name",j.label);row.addProperty("material",jobIcon(j).name());row.addProperty("aptitude",person.aptitude(j));row.addProperty("current",j==person.job());row.addProperty("slot",j.ordinal());row.addProperty("available",j==Residents.Job.UNEMPLOYED||vacant>0);row.addProperty("vacancy",vacant);row.addProperty("total",total);jobs.add(row);
+            if(manager&&(j==Residents.Job.UNEMPLOYED||vacant>0))m.actions.put(j.ordinal(),"job:"+j.name());
+        }json.add("jobs",jobs);
         JsonArray pack=new JsonArray();for(var stack:realm.villages().residents().pack(person).contents()){JsonObject row=new JsonObject();row.addProperty("slot",stack.slot());row.addProperty("material",stack.material());row.addProperty("amount",stack.amount());pack.add(row);}json.add("pack",pack);
-        m.actions.put(40,"trade");m.actions.put(49,"back");
+        if(manager&&workplace!=null)m.actions.put(40,"workbox");m.actions.put(49,"back");
         if(p.getOpenInventory().getTopInventory().getType()!=InventoryType.CRAFTING)p.closeInventory();
         if(!plugin.gate().send(p,json))active.remove(p.getUniqueId());
+    }
+    private void postMenu(Player p,String id,int slot,Residents.Job job){
+        var v=realm.villages().village(id);if(v==null||!plugin.residents().manager(p,id)){person(p,id,slot);return;}
+        realm.villages().reconcile(id);var roster=realm.villages().residents().people(id,v.population());
+        Menu m=menu(p,Kind.PERSON,id+"|"+slot,54,"§6选择"+job.label+"岗位");int i=0;
+        for(var post:realm.villages().posts(id))if(post.job()==job&&i<45){
+            var occupant=roster.stream().filter(q->q.post().equals(post.id())).findFirst().orElse(null);var b=realm.villages().building(id,post.building());
+            boolean available=occupant==null||occupant.slot()==slot;
+            button(m,i++,jobIcon(job),post.name(),available?"post:"+post.id():null,occupant==null?"§a空缺":occupant.slot()==slot?"§a本人现岗位":"§7在岗："+occupant.name(),b==null?"§7待加载初始工作点":"§7坐标 "+b.x()+", "+b.z());
+        }
+        button(m,49,Material.BARRIER,"返回村民档案","personback");show(p,m);
     }
     private void buildMenu(Player p,String id){
         Menu m=menu(p,Kind.BUILD,id,54,"§6§l"+realm.villages().name(id)+" · 建造队列");
         int i=0;for(var o:realm.villages().construction().orders(id).stream().filter(x->!x.complete()).limit(5).toList()){
             button(m,i++,Material.WRITABLE_BOOK,"§e#"+o.id()+" "+o.type().label+" · "+o.style().label,plugin.residents().manager(p,id)?"cancel:"+o.id():null,"§7"+o.progress()+"/"+o.total(),"§7"+o.status(),"§7点击取消剩余施工");
         }
-        Material[] icons={Material.WHITE_BED,Material.HAY_BLOCK,Material.CRAFTING_TABLE,Material.FURNACE,Material.SHIELD,Material.BARREL,Material.EMERALD,Material.WHEAT,Material.COBBLESTONE,Material.COBBLESTONE};
+        Material[] icons={Material.WHITE_BED,Material.HAY_BLOCK,Material.CRAFTING_TABLE,Material.FURNACE,Material.SHIELD,Material.BARREL,Material.EMERALD,Material.WHEAT,Material.COBBLESTONE,Material.COBBLESTONE,Material.IRON_AXE,Material.IRON_PICKAXE};
         for(Construction.Type type:Construction.Type.values()){int n=type.ordinal();button(m,19+n,icons[n],"§e"+type.label,plugin.residents().manager(p,id)?"type:"+type.name():null,"§7选择风格并提交订单","§7在你站立处建造，须提前选择平坦空地");}
         int complete=(int)realm.villages().construction().orders(id).stream().filter(Construction.Order::complete).count();
         button(m,40,Material.BARREL,"§e仓库与材料","warehouse","§7已完工建筑 "+complete+" 栋");button(m,49,Material.BARRIER,"§e返回公告栏","back");show(p,m);
@@ -565,7 +589,9 @@ public final class MedievalUI implements Listener {
             }
             case ONLINE -> {if(action.startsWith("page:"))online(p,Integer.parseInt(action.substring(5)));else hub(p);}
             case PLAN -> {
-                if(action.startsWith("upgrade:")){plugin.residents().upgrade(p,m.context,action.substring(8));plan(p,m.context);}
+                if(action.equals("guardmode")){plugin.residents().guardMode(p,m.context);plan(p,m.context);}
+                else if(action.startsWith("wand:")){closeMenu(p);plugin.residents().wand(p,m.context,action.substring(5));}
+                else if(action.startsWith("upgrade:")){plugin.residents().upgrade(p,m.context,action.substring(8));plan(p,m.context);}
                 else if(action.startsWith("cancel:")){if(plugin.residents().local(p,m.context)&&plugin.residents().manager(p,m.context))realm.villages().construction().cancel(m.context,Integer.parseInt(action.substring(7)));plugin.saveNow();plan(p,m.context);}
                 else if(action.equals("details"))village(p,m.context);
                 else if(action.equals("people"))people(p,m.context);
@@ -642,8 +668,10 @@ public final class MedievalUI implements Listener {
             }
             case PEOPLE -> {if(action.startsWith("person:"))person(p,m.context,Integer.parseInt(action.substring(7)));else village(p,m.context);}
             case PERSON -> {String[] c=m.context.split("\\|");int slot=Integer.parseInt(c[1]);
-                if(action.startsWith("job:")){plugin.residents().assign(p,c[0],slot,Residents.Job.valueOf(action.substring(4)));person(p,c[0],slot);}
-                else if(action.equals("trade")){closeMenu(p);plugin.residents().trade(p,c[0],slot);}else people(p,c[0]);}
+                if(action.startsWith("job:")){Residents.Job j=Residents.Job.valueOf(action.substring(4));if(j==Residents.Job.UNEMPLOYED){plugin.residents().assign(p,c[0],slot,"");person(p,c[0],slot);}else postMenu(p,c[0],slot,j);}
+                else if(action.startsWith("post:")){plugin.residents().assign(p,c[0],slot,action.substring(5));person(p,c[0],slot);}
+                else if(action.equals("personback"))person(p,c[0],slot);
+                else if(action.equals("workbox")){closeMenu(p);plugin.residents().workInventory(p,c[0],slot);}else people(p,c[0]);}
             case BUILD -> {if(action.startsWith("type:"))style(p,m.context,Construction.Type.valueOf(action.substring(5)));
                 else if(action.startsWith("cancel:")){if(plugin.residents().manager(p,m.context))realm.villages().construction().cancel(m.context,Integer.parseInt(action.substring(7)));plugin.saveNow();buildMenu(p,m.context);}
                 else if(action.equals("warehouse")){closeMenu(p);plugin.residents().warehouse(p,m.context);}else plan(p,m.context);}

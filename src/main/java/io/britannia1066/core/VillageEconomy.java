@@ -41,6 +41,8 @@ public final class VillageEconomy {
     private final Geography geography;
     private final Residents residents=new Residents();
     private final Construction construction=new Construction();
+    private final Workplaces workplaces=new Workplaces();
+    public Workplaces workplaces(){return workplaces;}
     private final Map<String,Village> villages=new LinkedHashMap<>();
     private final Map<String,Site> sites=new LinkedHashMap<>();
     private int nextVillage=1;
@@ -50,8 +52,8 @@ public final class VillageEconomy {
         for(var c:map.settlements()){
             sites.put(c.id(),new Site(c.id(),c.county(),c.name(),c.x(),c.z(),"npc",c.primary(),true));
             var plan=map.layout(c.id());int pop=plan.population(),plots=plan.plots();
-            for(int i=0;i<pop;i++)residents.assign(c.id(),i,pop,i==1?Residents.Job.BUILDER:i==2&&pop>=4?Residents.Job.GUARD:Residents.Job.FARMER);
-            villages.put(c.id(),new Village(pop,plan.houses(),plan.beds(),plots,pop*6,Math.min(plots*2,residents.output(c.id(),pop).food()),0,0,0,0));
+            villages.put(c.id(),new Village(pop,plan.houses(),plan.beds(),plots,pop*6,0,0,0,0,0));
+            reconcile(c.id());
         }
         for(String title:map.titles().keySet())treasuries.put(title,new Treasury(0,0,0,0,0));
     }
@@ -71,7 +73,7 @@ public final class VillageEconomy {
         if(!canFound(x,z)||name==null||name.isBlank()||name.length()>20||name.contains(",")||name.contains(";"))return null;
         County c=geography.countyAt(x,z);String id="p_village_"+nextVillage++;
         Site site=new Site(id,c.id(),name,x,z,Realm.actor(owner),false,false);sites.put(id,site);
-        villages.put(id,new Village(2,1,2,0,40,0,0,0,0,0));for(int i=0;i<2;i++)residents.assign(id,i,2,i==0?Residents.Job.FARMER:Residents.Job.BUILDER);
+        villages.put(id,new Village(3,1,3,9,40,0,0,0,0,0));reconcile(id);
         return site;
     }
     public boolean claim(UUID owner,String id){Site s=sites.get(id);if(s==null||s.primary()||!s.owner().equals("npc"))return false;
@@ -88,22 +90,35 @@ public final class VillageEconomy {
         Site s=site(id);if(s==null)return List.of();List<Construction.Building> out=new ArrayList<>();
         if(s.generated()){
             var layout=geography.layout(id);int i=0;
-            for(var b:layout.buildings()){String k="house_"+i++;var type=b.hall()?Construction.Type.WORKSHOP:Construction.Type.COTTAGE;
+            for(var b:layout.buildings()){String k="house_"+i++;var type=b.hall()?Construction.Type.MARKET:Construction.Type.COTTAGE;
                 out.add(new Construction.Building(k,type,b.hall()?"领主大厅":"民居",b.x(),b.floor(),b.z(),b.rx(),b.rz(),b.rotation(),b.beds(),construction.level(id,k)));}
             i=0;for(var f:layout.fields()){String k="field_"+i++;out.add(new Construction.Building(k,Construction.Type.FARM,"农田",(f.x1()+f.x2())/2,f.floor(),(f.z1()+f.z2())/2,(f.x2()-f.x1())/2,(f.z2()-f.z1())/2,0,0,construction.level(id,k)));}
         }
         for(var o:construction.orders(id))if(o.complete()&&!o.upgrade()){
-            String k="built_"+o.id();int rx=o.custom().isEmpty()?4:2,rz=o.custom().isEmpty()?5:3;
-            if(o.type()==Construction.Type.FARM){rx=3;rz=4;}else if(o.type()==Construction.Type.WALL){rx=4;rz=0;}else if(o.type()==Construction.Type.WALL_NS){rx=0;rz=4;}
-            out.add(new Construction.Building(k,o.type(),o.type().label,o.x(),o.y(),o.z(),rx,rz,0,o.type()==Construction.Type.COTTAGE?2:0,construction.level(id,k)));
+            String k="built_"+o.id();int rx=o.plan().stream().mapToInt(q->Math.abs(q.dx())).max().orElse(0),rz=o.plan().stream().mapToInt(q->Math.abs(q.dz())).max().orElse(0);
+            out.add(new Construction.Building(k,o.type(),o.type().label,o.x(),o.y(),o.z(),rx,rz,0,o.type()==Construction.Type.COTTAGE?(int)o.plan().stream().filter(q->q.block().startsWith("BED_FOOT")).count():0,construction.level(id,k)));
         }
+        for(var a:workplaces.anchors(id))out.add(a.building());
         return List.copyOf(out);
     }
+    public List<Workplaces.Post> posts(String id){
+        List<Construction.Building> all=new ArrayList<>(buildings(id));
+        Site s=site(id);if(s==null)return List.of();
+        for(var t:List.of(Construction.Type.WORKSHOP,Construction.Type.GUARDHOUSE,Construction.Type.STOREHOUSE,Construction.Type.FARM)){
+            String k=baseId(t);if(t==Construction.Type.FARM&&all.stream().anyMatch(b->b.type()==t))continue;
+            if(all.stream().noneMatch(b->b.id().equals(k)))all.add(new Construction.Building(k,t,t.label+"（初始 · 待加载）",s.x(),0,s.z(),0,0,0,0,1));
+        }
+        return Workplaces.posts(all.stream().filter(b->workplaces.active(id,b.id())).toList());
+    }
+    public static String baseId(Construction.Type t){return "base_"+t.name().toLowerCase(Locale.ROOT);}
+    public void reconcile(String id){Village v=village(id);if(v!=null)residents.reconcile(id,v.population(),posts(id));}
+    public boolean assignPost(String id,int slot,String post){var v=village(id);return v!=null&&residents.assignPost(id,slot,v.population(),post,posts(id));}
+    public Construction.Building workplace(Residents.Person p){return posts(p.county()).stream().filter(q->q.id().equals(p.post())).findFirst().map(q->building(p.county(),q.building())).orElse(null);}
     public Construction.Building building(String village,String building){return buildings(village).stream().filter(b->b.id().equals(building)).findFirst().orElse(null);}
     public int improvements(String id,Construction.Type type){return buildings(id).stream().filter(b->b.type()==type).mapToInt(b->b.level()-1).sum();}
     public int storage(String id){return 64+village(id).population()*12+buildings(id).stream().filter(b->b.type()==Construction.Type.GRANARY).mapToInt(b->b.level()*48).sum();}
     public Residents.Output workforce(String id){
-        Residents.Output o=residents.output(id,village(id).population());
+        reconcile(id);Residents.Output o=residents.output(id,village(id).population());
         int logistics=improvements(id,Construction.Type.STOREHOUSE)*10,smith=improvements(id,Construction.Type.SMITHY)*15,craft=improvements(id,Construction.Type.WORKSHOP)*15;
         return new Residents.Output(o.food()*(100+improvements(id,Construction.Type.FARM)*15)/100,o.timber()*(100+logistics)/100,o.ore()*(100+logistics+smith)/100,o.market()*(100+improvements(id,Construction.Type.MARKET)*15)/100,o.craft()*(100+smith+craft)/100,o.guard());
     }
@@ -124,14 +139,14 @@ public final class VillageEconomy {
         long tax=tax(id,value);villages.put(id,v.activity(harvest,units,tax));
     }
     public void infrastructure(String id,int houses,int beds,int plots){
-        Village v=village(id);if(v!=null){Village newV=v.infrastructure(houses,beds,plots);villages.put(id,newV);residents.people(id,newV.population());}
+        Village v=village(id);if(v!=null){Village newV=v.infrastructure(houses,beds,plots);villages.put(id,newV);reconcile(id);}
     }
     public void advanceDay(){
         for(String id:villages.keySet()){
             Residents.Output work=workforce(id);Village v=village(id).day(work.food(),storage(id));
             // The simulated economy earns activity value from crops plus subsistence/crafts, not from compulsory player wallet deductions.
             long tax=tax(id,v.production()+work.market()+work.craft()+work.ore()+work.timber());
-            villages.put(id,new Village(v.population(),v.houses(),v.beds(),v.plots(),v.food(),v.production(),v.days(),v.harvests(),v.trades(),v.revenueCents()+tax));residents.people(id,v.population());
+            villages.put(id,new Village(v.population(),v.houses(),v.beds(),v.plots(),v.food(),v.production(),v.days(),v.harvests(),v.trades(),v.revenueCents()+tax));reconcile(id);
         }
     }
     public boolean withdraw(String id,int coins){Treasury t=treasury(id);long cents=(long)coins*100;if(t==null||coins<=0||t.balance()<cents)return false;
@@ -139,11 +154,11 @@ public final class VillageEconomy {
     public void save(Properties p){
         villages.forEach((id,v)->p.setProperty("village."+id,v.encode()));
         treasuries.forEach((id,t)->p.setProperty("treasury."+id,t.encode()));
-        residents.save(p);construction.save(p);p.setProperty("village.next",String.valueOf(nextVillage));
+        residents.save(p);construction.save(p);workplaces.save(p);p.setProperty("village.next",String.valueOf(nextVillage));
         sites.forEach((id,s)->p.setProperty("village.site."+id,s.encode()));
     }
     public void load(Properties p,Map<String,Realm.Economy> legacy){
-        residents.load(p);construction.load(p);nextVillage=Integer.parseInt(p.getProperty("village.next","1"));
+        residents.load(p);construction.load(p);workplaces.load(p);nextVillage=Integer.parseInt(p.getProperty("village.next","1"));
         for(String k:p.stringPropertyNames())if(k.startsWith("village.site.")){
             String id=k.substring(13);Site site=Site.decode(id,p.getProperty(k));if(geography.county(site.county())==null)continue;
             sites.put(id,site);villages.putIfAbsent(id,new Village(4,0,0,0,40,0,0,0,0,0));
@@ -155,6 +170,7 @@ public final class VillageEconomy {
                 // Old county population was an abstract regional statistic, not villagers; preserve old count, stocks and days.
                 villages.put(id,new Village(e.population(),v.houses(),v.beds(),v.plots(),e.food(),v.production(),e.days(),0,0,0));}
         }
+        for(String id:villages.keySet())reconcile(id);
         for(String id:treasuries.keySet()){
             String value=p.getProperty("treasury."+id);
             if(value!=null)treasuries.put(id,Treasury.decode(value));

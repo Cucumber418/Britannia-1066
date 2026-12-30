@@ -41,8 +41,8 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         return new BritanniaGenerator(map);
     }
     @Override public void onEnable(){
-        saveDefaultConfig();playWorld=getConfig().getString("world","britannia_logistics");
-        if(!playWorld.equals("britannia_logistics")){getLogger().severe("v0.10 requires a new geographic world directory; unpack the new playtest package.");getServer().getPluginManager().disablePlugin(this);getServer().shutdown();return;}
+        saveDefaultConfig();playWorld=getConfig().getString("world","britannia_workforce");
+        if(!playWorld.equals("britannia_workforce")){getLogger().severe("v0.11 requires a new geographic world directory; unpack the new playtest package.");getServer().getPluginManager().disablePlugin(this);getServer().shutdown();return;}
         courtKey=new NamespacedKey(this,"court");guardKey=new NamespacedKey(this,"guard");guardOwnerKey=new NamespacedKey(this,"guard_owner");
         try{realm=Realm.load(map,statePath());}catch(Exception e){
             getLogger().severe("不能安全读取存档，拒绝启动玩法插件："+e.getMessage());
@@ -268,6 +268,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
                     var site=realm.villages().sites();for(var v:site)if(current==null||v.county().equals(current))tell(p,v.id()+" "+v.name()+" ("+v.x()+", "+v.z()+")");
                 }
                 case "found","claim" -> ui.charter(p);
+                case "villagefriend" -> {if(a.length==2)residents.friend(p,a[1]);else tell(p,"/realm villagefriend <在线玩家名>（切换友好名单）");}
                 case "treasury" -> {
                     String target=a.length>=2?a[1]:current;
                     if(map.title(target)==null){tell(p,"请指定头衔ID");break;}
@@ -359,7 +360,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     }
     @Override public List<String> onTabComplete(CommandSender s,Command c,String alias,String[] a){
         List<String> candidates=List.of();
-        if(a.length==1)candidates=List.of("help","panel","where","map","atlas","list","origin","profile","primary","flag","demesne","quest","petition","grant","castle","guard","npc","economy","village","villages","found","claim","treasury","withdraw","cabinet","appoint");
+        if(a.length==1)candidates=List.of("help","panel","where","map","atlas","list","origin","profile","primary","flag","demesne","quest","petition","grant","castle","guard","npc","economy","village","villages","villagefriend","found","claim","treasury","withdraw","cabinet","appoint");
         else if(a.length==2)switch(a[0]){
             case "origin" -> candidates=map.counties().stream().map(County::id).toList();
             case "village" -> candidates=realm.villages().sites().stream().map(VillageEconomy.Site::id).toList();
