@@ -117,7 +117,7 @@ public final class Realm {
         Profile p=profile(id);if(!canOwnVillage(id))return Result.no("冒险者最多拥有2个村庄");
         if(charters(id)<=0)return Result.no("没有剩余拓殖特许令");
         boolean free=freeCharter(id);if(!free&&(p.coins()<100||p.prestige()<50))return Result.no("接管需要100金币、至少50声望");
-        if(!villages.claim(id,village))return Result.no("只能接管NPC管理的乡村，不能夺取县城或真人村庄");
+        if(!villages.claim(id,village))return Result.no("只能接管NPC管理的乡村，不能夺取领主府或真人村庄");
         spendCharter(id);players.put(id,new Profile(id,p.name(),p.origin(),p.coins()-(free?0:100),p.prestige(),p.quest(),p.nextQuest()));return Result.yes("已接管 "+villages.name(village));
     }
     public Result withdraw(UUID player,String title,int amount){

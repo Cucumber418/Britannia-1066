@@ -25,6 +25,7 @@ public final class MedievalUI implements Listener {
     private MapView view;
     private final Map<UUID,State> states=new HashMap<>();
     private final Map<UUID,Menu> active=new HashMap<>();
+    private final Map<UUID,String> buildNotices=new HashMap<>();
     private final Map<UUID,String> hudRevision=new HashMap<>();
     private final Map<UUID,String> chatTitles=new java.util.concurrent.ConcurrentHashMap<>();
     String chatTitle(UUID id){return chatTitles.getOrDefault(id,"冒险者");}
@@ -60,7 +61,7 @@ public final class MedievalUI implements Listener {
     void shutdown(){active.clear();hudRevision.clear();}
     private void refresh(Player p){
         var q=realm.profile(p.getUniqueId());if(q==null||!plugin.gate().ready(p))return;
-        County c=p.getWorld().getName().equals(plugin.getConfig().getString("world","britannia_workforce"))?geography.countyAt(p.getLocation().getBlockX(),p.getLocation().getBlockZ()):null;
+        County c=p.getWorld().getName().equals(plugin.getConfig().getString("world","britannia_builders"))?geography.countyAt(p.getLocation().getBlockX(),p.getLocation().getBlockZ()):null;
         String area=c==null?"海域 · 未属领地":geography.title(geography.title(c.id()).parent()).name()+" - "+geography.title(c.id()).name();
         String primary=realm.primaryTitle(p.getUniqueId()),name=realm.primaryName(p.getUniqueId());
         chatTitles.put(p.getUniqueId(),name);
@@ -280,7 +281,7 @@ public final class MedievalUI implements Listener {
         if(newborn(p)){birth(p);return;}if(p.getOpenInventory().getTopInventory().getType()!=InventoryType.CRAFTING)p.closeInventory();
         Menu m=new Menu(Kind.PLAN,id,p.getUniqueId());m.token=++tokenCounter;active.put(p.getUniqueId(),m);
         boolean local=plugin.residents().local(p,id),edit=local&&plugin.residents().manager(p,id);
-        JsonObject json=new JsonObject();json.addProperty("type","plan");json.addProperty("token",m.token);json.addProperty("context",id);json.addProperty("title",site.name());
+        JsonObject json=new JsonObject();json.addProperty("type","plan");json.addProperty("notice",buildNotices.getOrDefault(p.getUniqueId(),""));json.addProperty("token",m.token);json.addProperty("context",id);json.addProperty("title",site.name());
         json.addProperty("cx",site.x());json.addProperty("cz",site.z());json.addProperty("r",VillageEconomy.RADIUS);json.addProperty("edit",edit);json.addProperty("local",local);json.addProperty("pop",v.population());json.addProperty("beds",v.beds());json.addProperty("food",v.food());
         json.addProperty("flag",realm.flag(id).encode());json.addProperty("evaluation",v.evaluation());
         realm.villages().reconcile(id);Location storage=plugin.residents().warehouseLocation(id);if(storage!=null){json.addProperty("warehouseX",storage.getBlockX());json.addProperty("warehouseZ",storage.getBlockZ());}
@@ -290,7 +291,7 @@ public final class MedievalUI implements Listener {
         json.addProperty("tiles",tiles.toString());
         JsonArray structures=new JsonArray();int slot=1000;
         for(var b:realm.villages().buildings(id)){
-            JsonObject o=new JsonObject();o.addProperty("id",b.id());o.addProperty("name",b.name());o.addProperty("kind",b.type().name());o.addProperty("x",b.x());o.addProperty("z",b.z());o.addProperty("rx",b.halfX());o.addProperty("rz",b.halfZ());o.addProperty("level",b.level());o.addProperty("effect",b.effect());
+            JsonObject o=new JsonObject();o.addProperty("id",b.id());o.addProperty("name",b.name());o.addProperty("kind",b.type().name());o.addProperty("farm",b.type().farm());o.addProperty("x",b.x());o.addProperty("z",b.z());o.addProperty("rx",b.halfX());o.addProperty("rz",b.halfZ());o.addProperty("level",b.level());o.addProperty("effect",b.effect());
             var job=Workplaces.job(b.type());if(job!=Residents.Job.UNEMPLOYED){
                 long occupied=realm.villages().residents().people(id,v.population()).stream().filter(q->q.post().startsWith(b.id()+"@")).count();
                 o.addProperty("posts",realm.villages().workplaces().active(id,b.id())?occupied+"/"+Math.max(1,b.level())+" "+job.label:"建筑缺失 · 岗位停用");
@@ -300,20 +301,26 @@ public final class MedievalUI implements Listener {
             }
             var pending=realm.villages().construction().pending(id,b.id());o.addProperty("pending",pending==null?"":pending.status()+" "+pending.progress()+"/"+pending.total());
             o.addProperty("upgrade",edit&&!b.id().startsWith("base_")&&b.level()<3&&pending==null?slot:-1);if(edit&&!b.id().startsWith("base_")&&b.level()<3&&pending==null)m.actions.put(slot,"upgrade:"+b.id());slot++;
+            if(edit&&!b.id().startsWith("base_")&&b.level()<3&&pending==null){o.addProperty("manualUpgrade",slot);m.actions.put(slot++,"manualupgrade:"+b.id());}
             JsonArray costs=new JsonArray();Construction.cost(b.upgradePlan()).forEach((k,n)->costs.add(k+" × "+n));o.add("cost",costs);structures.add(o);
         }
         json.add("buildings",structures);JsonArray orders=new JsonArray();
         for(var q:realm.villages().construction().orders(id))if(!q.complete()){
-            JsonObject o=new JsonObject();o.addProperty("id",q.id());o.addProperty("name",(q.upgrade()?"升级 ":"建造 ")+q.type().label);o.addProperty("kind",q.type().name());o.addProperty("x",q.x());o.addProperty("z",q.z());o.addProperty("rx",Construction.halfX(q.type(),q.style()));o.addProperty("rz",Construction.halfZ(q.type(),q.style()));o.addProperty("target",q.target());o.addProperty("status",q.status());o.addProperty("progress",q.progress());o.addProperty("total",q.total());o.addProperty("cancel",edit?slot:-1);if(edit)m.actions.put(slot,"cancel:"+q.id());slot++;orders.add(o);
+            JsonObject o=new JsonObject();o.addProperty("id",q.id());o.addProperty("name",(q.upgrade()?"升级 ":"建造 ")+q.type().label);o.addProperty("kind",q.type().name());o.addProperty("farm",q.type().farm());o.addProperty("manual",q.manual());o.addProperty("level",q.tier());o.addProperty("y",q.y());o.addProperty("x",q.x());o.addProperty("z",q.z());o.addProperty("rx",Construction.halfX(q.type(),q.style()));o.addProperty("rz",Construction.halfZ(q.type(),q.style()));o.addProperty("target",q.target());o.addProperty("status",q.status());o.addProperty("progress",q.progress());o.addProperty("total",q.total());o.addProperty("cancel",edit?slot:-1);if(edit)m.actions.put(slot,"cancel:"+q.id());slot++;
+            JsonArray remaining=new JsonArray();if(q.manual()){
+                for(String line:plugin.residents().manualCheck(id,q))remaining.add(line);
+                if(edit){o.addProperty("confirm",slot);m.actions.put(slot++,"confirmmanual:"+q.id());}
+            }else Construction.cost(q.plan().subList(q.progress(),q.total())).forEach((k,n)->remaining.add(k+" × "+n));
+            o.add("remaining",remaining);orders.add(o);
         }json.add("queue",orders);
-        JsonArray types=new JsonArray();for(var type:Construction.Type.values()){JsonObject o=new JsonObject();o.addProperty("name",type.label);o.addProperty("kind",type.name());JsonArray styles=new JsonArray();for(var style:Construction.Style.values()){JsonObject st=new JsonObject();st.addProperty("name",style.label);st.addProperty("rx",Construction.halfX(type,style));st.addProperty("rz",Construction.halfZ(type,style));JsonArray cost=new JsonArray();Construction.cost(type,style).forEach((k,n)->cost.add(k+" × "+n));st.add("cost",cost);styles.add(st);}o.add("styles",styles);types.add(o);}json.add("types",types);
+        JsonArray types=new JsonArray();for(var type:Construction.Type.values()){JsonObject o=new JsonObject();o.addProperty("name",type.label);o.addProperty("kind",type.name());o.addProperty("enabled",type!=Construction.Type.CASTLE||site.primary());o.addProperty("farm",type.farm());if(type.farm())o.addProperty("seed",type.crop().seed);JsonArray styles=new JsonArray();for(var style:Construction.Style.values()){JsonObject st=new JsonObject();st.addProperty("name",style.label);st.addProperty("rx",Construction.halfX(type,style));st.addProperty("rz",Construction.halfZ(type,style));JsonArray cost=new JsonArray();Construction.cost(type,style).forEach((k,n)->cost.add(k+" × "+n));st.add("cost",cost);styles.add(st);}o.add("styles",styles);types.add(o);}json.add("types",types);
         m.actions.put(0,"back");m.actions.put(1,"details");m.actions.put(2,"people");m.actions.put(3,"warehouse");m.actions.put(4,"flag");m.actions.put(5,"claim");
         json.addProperty("flagEdit",local&&realm.canDesignFlag(p.getUniqueId(),id));json.addProperty("claim",local&&!site.primary()&&site.owner().equals("npc"));
         if(!plugin.gate().send(p,json)){active.remove(p.getUniqueId());p.sendMessage("§c聚落地图传输失败。");}
     }
-    void remoteBuild(Player p,int token,int x,int z,int type,int style){
+    void remoteBuild(Player p,int token,int x,int z,int type,int style,boolean manual){
         Menu m=active.get(p.getUniqueId());if(m==null||m.token!=token||m.kind!=Kind.PLAN||newborn(p)||type<0||type>=Construction.Type.values().length||style<0||style>=Construction.Style.values().length)return;
-        plugin.residents().queueAt(p,m.context,Construction.Type.values()[type],Construction.Style.values()[style],x,z);plan(p,m.context);
+        buildNotices.put(p.getUniqueId(),plugin.residents().queueAt(p,m.context,Construction.Type.values()[type],Construction.Style.values()[style],x,z,manual));plan(p,m.context);
     }
     void help(Player p){
         Menu m=menu(p,Kind.HELP,"",27,"§6冒险者手册");
@@ -483,7 +490,7 @@ public final class MedievalUI implements Listener {
         button(m,31,Material.GOLD_INGOT,"§e累计村庄税 "+VillageEconomy.money(v.revenueCents()),"treasury:"+site.county(),"§7成熟作物收获 "+v.harvests()+" 次 · 交易 "+v.trades()+" 次","§7村庄生产及活动价值的10%进入封建税收链");
         button(m,38,Material.PLAYER_HEAD,"§e村民名册与职业","people","§7查看每位村民的适性、体力和职责");
         button(m,40,Material.OAK_PLANKS,"§e村庄鸟瞰图","plan","§7选址建造、升级及施工队列");
-        button(m,42,Material.CHEST,"§e公共仓库","warehouse","§7默认0级小箱子；建成仓库后优先使用","§7将建材放入公共仓储");
+        button(m,42,Material.CHEST,"§e公共仓库","warehouse","§7默认初始仓库；建成仓库后优先使用","§7将建材放入公共仓储");
         if(realm.canDesignFlag(p.getUniqueId(),id))button(m,44,Material.WHITE_BANNER,"领地旗帜设计","flag","保存后显示在地图与领地资料");
         if(!site.primary()&&site.owner().equals("npc"))button(m,46,Material.GOLD_NUGGET,"§e接管NPC村庄","claim","§7首次免费；此后100金币、50声望门槛","§7冒险者最多拥有2村");
         button(m,49,Material.BARRIER,"§e返回鸟瞰图","plan");show(p,m);
@@ -531,7 +538,7 @@ public final class MedievalUI implements Listener {
             button(m,i++,Material.WRITABLE_BOOK,"§e#"+o.id()+" "+o.type().label+" · "+o.style().label,plugin.residents().manager(p,id)?"cancel:"+o.id():null,"§7"+o.progress()+"/"+o.total(),"§7"+o.status(),"§7点击取消剩余施工");
         }
         Material[] icons={Material.WHITE_BED,Material.HAY_BLOCK,Material.CRAFTING_TABLE,Material.FURNACE,Material.SHIELD,Material.BARREL,Material.EMERALD,Material.WHEAT,Material.COBBLESTONE,Material.COBBLESTONE,Material.IRON_AXE,Material.IRON_PICKAXE};
-        for(Construction.Type type:Construction.Type.values()){int n=type.ordinal();button(m,19+n,icons[n],"§e"+type.label,plugin.residents().manager(p,id)?"type:"+type.name():null,"§7选择风格并提交订单","§7在你站立处建造，须提前选择平坦空地");}
+        for(Construction.Type type:Construction.Type.values()){int n=type.ordinal();button(m,19+n,n<icons.length?icons[n]:type.farm()?Material.WHEAT:Material.COBBLESTONE,"§e"+type.label,plugin.residents().manager(p,id)?"type:"+type.name():null,"§7选择风格并提交订单","§7在你站立处建造，AI 自动选高与整地");}
         int complete=(int)realm.villages().construction().orders(id).stream().filter(Construction.Order::complete).count();
         button(m,40,Material.BARREL,"§e仓库与材料","warehouse","§7已完工建筑 "+complete+" 栋");button(m,49,Material.BARRIER,"§e返回公告栏","back");show(p,m);
     }
@@ -591,6 +598,8 @@ public final class MedievalUI implements Listener {
             case PLAN -> {
                 if(action.equals("guardmode")){plugin.residents().guardMode(p,m.context);plan(p,m.context);}
                 else if(action.startsWith("wand:")){closeMenu(p);plugin.residents().wand(p,m.context,action.substring(5));}
+                else if(action.startsWith("confirmmanual:")){buildNotices.put(p.getUniqueId(),plugin.residents().confirmManual(p,m.context,Integer.parseInt(action.substring(14))));plan(p,m.context);}
+                else if(action.startsWith("manualupgrade:")){buildNotices.put(p.getUniqueId(),plugin.residents().manualUpgrade(p,m.context,action.substring(14)));plan(p,m.context);}
                 else if(action.startsWith("upgrade:")){plugin.residents().upgrade(p,m.context,action.substring(8));plan(p,m.context);}
                 else if(action.startsWith("cancel:")){if(plugin.residents().local(p,m.context)&&plugin.residents().manager(p,m.context))realm.villages().construction().cancel(m.context,Integer.parseInt(action.substring(7)));plugin.saveNow();plan(p,m.context);}
                 else if(action.equals("details"))village(p,m.context);

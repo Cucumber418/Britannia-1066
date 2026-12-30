@@ -41,8 +41,8 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         return new BritanniaGenerator(map);
     }
     @Override public void onEnable(){
-        saveDefaultConfig();playWorld=getConfig().getString("world","britannia_workforce");
-        if(!playWorld.equals("britannia_workforce")){getLogger().severe("v0.11 requires a new geographic world directory; unpack the new playtest package.");getServer().getPluginManager().disablePlugin(this);getServer().shutdown();return;}
+        saveDefaultConfig();playWorld=getConfig().getString("world","britannia_builders");
+        if(!playWorld.equals("britannia_builders")){getLogger().severe("v0.12 requires a new geographic world directory; unpack the new playtest package.");getServer().getPluginManager().disablePlugin(this);getServer().shutdown();return;}
         courtKey=new NamespacedKey(this,"court");guardKey=new NamespacedKey(this,"guard");guardOwnerKey=new NamespacedKey(this,"guard_owner");
         try{realm=Realm.load(map,statePath());}catch(Exception e){
             getLogger().severe("不能安全读取存档，拒绝启动玩法插件："+e.getMessage());

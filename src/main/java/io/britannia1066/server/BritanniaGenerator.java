@@ -87,9 +87,10 @@ public final class BritanniaGenerator extends ChunkGenerator {
                 d.setBlock(x,h+i,z,m);
             }
         }
-        if(!b.hall()&&(dx==-1||b.beds()==2&&dx==1)&&(dz==0||dz==1)){
+        int bedIndex=dx==-1&&(dz==0||dz==1)?0:dx==1&&(dz==0||dz==1)?1:dx==-1&&(dz==-2||dz==-1)?2:dx==1&&(dz==-2||dz==-1)?3:-1;
+        if(!b.hall()&&bedIndex>=0&&bedIndex<b.beds()){
             org.bukkit.block.data.type.Bed bed=(org.bukkit.block.data.type.Bed)Material.WHITE_BED.createBlockData();
-            bed.setFacing(facing);bed.setPart(dz==0?org.bukkit.block.data.type.Bed.Part.FOOT:org.bukkit.block.data.type.Bed.Part.HEAD);d.setBlock(x,h+1,z,bed);
+            bed.setFacing(facing);bed.setPart(dz==0||dz==-2?org.bukkit.block.data.type.Bed.Part.FOOT:org.bukkit.block.data.type.Bed.Part.HEAD);d.setBlock(x,h+1,z,bed);
         }
         if(dx==0&&dz==-1)d.setBlock(x,h+1,z,Material.TORCH);
         if(b.hall()&&dx==0&&dz==-2)d.setBlock(x,h+1,z,Material.CRAFTING_TABLE);

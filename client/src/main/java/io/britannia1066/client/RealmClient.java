@@ -54,7 +54,7 @@ final class RealmClient {
                 ctx.client().execute(()->{
                     try{
                         switch(str(msg,"type")){
-                            case "ack" -> ready=num(msg,"protocol")==11;
+                            case "ack" -> ready=num(msg,"protocol")==12;
                             case "hud" -> hud=msg;
                             case "menu" -> {
                                 if(ctx.client().currentScreen instanceof RealmScreen s&&s.same(msg))s.update(msg);
@@ -74,7 +74,7 @@ final class RealmClient {
         KeyBinding key=overviewKey=KeyBindingHelper.registerKeyBinding(new KeyBinding("key.britannia_atlas.realm_overview",InputUtil.Type.KEYSYM,GLFW.GLFW_KEY_O,"category.britannia_atlas"));
         ClientTickEvents.END_CLIENT_TICK.register(client->{
             if(client.player==null)return;
-            if(!ready&&++ticks%15==0&&ClientPlayNetworking.canSend(REQ))send(new byte[]{0,11});
+            if(!ready&&++ticks%15==0&&ClientPlayNetworking.canSend(REQ))send(new byte[]{0,12});
             while(key.wasPressed()){if(ready&&client.currentScreen==null)send(new byte[]{3});}
         });
         HudRenderCallback.EVENT.register((context,tickCounter)->renderHud(context));
@@ -86,7 +86,7 @@ final class RealmClient {
     static void refresh(int token){send(ByteBuffer.allocate(5).put((byte)4).putInt(token).array());}
     static void found(int token,String name){byte[] a=name.getBytes(StandardCharsets.UTF_8);if(a.length<=80)send(ByteBuffer.allocate(5+a.length).put((byte)5).putInt(token).put(a).array());}
     static void birth(String id){byte[] a=id.getBytes(StandardCharsets.UTF_8);if(a.length<=64)send(ByteBuffer.allocate(1+a.length).put((byte)6).put(a).array());}
-    static void build(int token,int x,int z,int type,int style){send(ByteBuffer.allocate(15).put((byte)8).putInt(token).putInt(x).putInt(z).put((byte)type).put((byte)style).array());}
+    static void build(int token,int x,int z,int type,int style,boolean manual){send(ByteBuffer.allocate(15).put((byte)(manual?9:8)).putInt(token).putInt(x).putInt(z).put((byte)type).put((byte)style).array());}
     static void saveFlag(int token,String design){byte[] a=design.getBytes(StandardCharsets.UTF_8);if(a.length<=32)send(ByteBuffer.allocate(5+a.length).put((byte)7).putInt(token).put(a).array());}
     static String str(JsonObject o,String k){try{return o.get(k).getAsString();}catch(Exception e){return "";}}
     static int num(JsonObject o,String k){try{return o.get(k).getAsInt();}catch(Exception e){return 0;}}

@@ -20,7 +20,7 @@ public final class VillageEconomy {
             return (housing*40+supply*35+work*25)/100;
         }
         public String evaluation(){return satisfaction()>=90?"繁荣":satisfaction()>=65?"稳定":satisfaction()>=40?"拮据":"危机";}
-        public Village infrastructure(int h,int b,int p){return new Village(Math.min(population,Math.max(0,b)),Math.max(0,h),Math.max(0,b),Math.max(0,p),food,production,days,harvests,trades,revenueCents);}
+        public Village infrastructure(int h,int b,int p){return new Village(population,Math.max(0,h),Math.max(0,b),Math.max(0,p),food,production,days,harvests,trades,revenueCents);}
         public Village activity(boolean harvest,int units,long cents){return new Village(population,houses,beds,plots,Math.min(100000,food+(harvest?units:0)),production,days,harvests+(harvest?1:0),trades+(harvest?0:1),revenueCents+cents);}
         public Village day(int farmWork,int storage){
             int make=population==0?0:Math.min(plots*2,farmWork);
@@ -94,24 +94,34 @@ public final class VillageEconomy {
         if(s.generated()){
             var layout=geography.layout(id);int i=0;
             for(var b:layout.buildings()){String k="house_"+i++;var type=b.hall()?Construction.Type.MARKET:Construction.Type.COTTAGE;
-                out.add(new Construction.Building(k,type,b.hall()?"领主大厅":"民居",b.x(),b.floor(),b.z(),b.rx(),b.rz(),b.rotation(),b.beds(),construction.level(id,k)));}
-            i=0;for(var f:layout.fields()){String k="field_"+i++;out.add(new Construction.Building(k,Construction.Type.FARM,"农田",(f.x1()+f.x2())/2,f.floor(),(f.z1()+f.z2())/2,(f.x2()-f.x1())/2,(f.z2()-f.z1())/2,0,0,construction.level(id,k)));}
+                out.add(new Construction.Building(k,type,b.hall()?"领主大厅":"民居",b.x(),b.floor(),b.z(),b.rx()+1,b.rz()+1,b.rotation(),b.beds(),construction.level(id,k)));}
+            i=0;for(var f:layout.fields()){String k="field_"+i++;var type=layout.prosperity()<52&&Math.floorMod(f.x1(),3)==0?Construction.Type.CARROT_FARM:Construction.Type.FARM;out.add(new Construction.Building(k,type,type.label,(f.x1()+f.x2())/2,f.floor(),(f.z1()+f.z2())/2,(f.x2()-f.x1())/2,(f.z2()-f.z1())/2,0,0,construction.level(id,k)));}
         }
         for(var o:construction.orders(id))if(o.complete()&&!o.upgrade()){
             String k="built_"+o.id();int rx=o.plan().stream().mapToInt(q->Math.abs(q.dx())).max().orElse(0),rz=o.plan().stream().mapToInt(q->Math.abs(q.dz())).max().orElse(0);
             out.add(new Construction.Building(k,o.type(),o.type().label,o.x(),o.y(),o.z(),rx,rz,0,o.type()==Construction.Type.COTTAGE?(int)o.plan().stream().filter(q->q.block().startsWith("BED_FOOT")).count():0,construction.level(id,k)));
         }
-        for(var a:workplaces.anchors(id))out.add(a.building());
+        for(var a:workplaces.anchors(id)){
+            var b=a.building();int level=baseLevel(s,b.type());
+            out.add(new Construction.Building(b.id(),b.type(),b.name(),b.x(),b.y(),b.z(),b.rx(),b.rz(),b.rotation(),b.beds(),level));
+        }
         return List.copyOf(out);
     }
     public List<Workplaces.Post> posts(String id){
         List<Construction.Building> all=new ArrayList<>(buildings(id));
         Site s=site(id);if(s==null)return List.of();
         for(var t:List.of(Construction.Type.WORKSHOP,Construction.Type.GUARDHOUSE,Construction.Type.STOREHOUSE,Construction.Type.FARM)){
-            String k=baseId(t);if(t==Construction.Type.FARM&&all.stream().anyMatch(b->b.type()==t))continue;
-            if(all.stream().noneMatch(b->b.id().equals(k)))all.add(new Construction.Building(k,t,t.label+"（初始 · 待加载）",s.x(),0,s.z(),0,0,0,0,1));
+            String k=baseId(t);if(t==Construction.Type.FARM&&all.stream().anyMatch(b->b.type().farm()))continue;
+            if(all.stream().noneMatch(b->b.id().equals(k)))all.add(new Construction.Building(k,t,t.label+"（初始 · 待加载）",s.x(),0,s.z(),0,0,0,0,baseLevel(s,t)));
         }
         return Workplaces.posts(all.stream().filter(b->workplaces.active(id,b.id())).toList());
+    }
+    private int baseLevel(Site s,Construction.Type type){
+        if(s.generated()&&type==Construction.Type.WORKSHOP){
+            var layout=geography.layout(s.id());
+            return 1+Math.max(0,layout.beds()-3-Math.max(1,layout.fields().size()));
+        }
+        return 1;
     }
     public static String baseId(Construction.Type t){return "base_"+t.name().toLowerCase(Locale.ROOT);}
     public void reconcile(String id){Village v=village(id);if(v!=null)residents.reconcile(id,v.population(),posts(id));}
@@ -123,7 +133,7 @@ public final class VillageEconomy {
     public Residents.Output workforce(String id){
         reconcile(id);Residents.Output o=residents.output(id,village(id).population());
         int logistics=improvements(id,Construction.Type.STOREHOUSE)*10,smith=improvements(id,Construction.Type.SMITHY)*15,craft=improvements(id,Construction.Type.WORKSHOP)*15;
-        return new Residents.Output(o.food()*(100+improvements(id,Construction.Type.FARM)*15)/100,o.timber()*(100+logistics)/100,o.ore()*(100+logistics+smith)/100,o.market()*(100+improvements(id,Construction.Type.MARKET)*15)/100,o.craft()*(100+smith+craft)/100,o.guard());
+        return new Residents.Output(o.food()*(100+buildings(id).stream().filter(b->b.type().farm()).mapToInt(b->Math.max(0,b.level()-1)).sum()*15)/100,o.timber()*(100+logistics)/100,o.ore()*(100+logistics+smith)/100,o.market()*(100+improvements(id,Construction.Type.MARKET)*15)/100,o.craft()*(100+smith+craft)/100,o.guard());
     }
     public Treasury treasury(String id){return treasuries.get(id);}
     public static String money(long cents){return String.format(Locale.ROOT,"%d.%02d",cents/100,cents%100);}

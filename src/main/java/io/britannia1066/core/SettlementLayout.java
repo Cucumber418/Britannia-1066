@@ -59,6 +59,14 @@ public final class SettlementLayout {
         }
         int fieldCount=kind==Kind.TOWN?3:kind==Kind.MANOR||kind==Kind.VILLAGE?2:1;
         for(int i=0;i<fieldCount;i++)placeField(g,rng,kind==Kind.TOWN?5:kind==Kind.FARMSTEAD?3:4,kind==Kind.TOWN?4:3);
+        // Natural settlements start with exactly one resident and one available post per bed.
+        // One initial builder, guard and warehouse worker, plus each actual field.
+        int extra=Math.max(0,Math.max(1,fields.size())+3-houses());
+        for(int i=0;i<buildings.size();i++){
+            Building b=buildings.get(i);if(b.hall())continue;
+            int beds=1+Math.min(3,extra);extra-=beds-1;
+            buildings.set(i,new Building(b.x(),b.z(),b.rx(),b.rz(),b.floor(),b.rotation(),false,b.stone(),beds));
+        }
         // Branching narrow tracks run to each actual entrance and cultivated patch, never across water.
         for(Building b:buildings)track(g,b.door(),rng);
         for(Field f:fields)track(g,f.approach(),rng);

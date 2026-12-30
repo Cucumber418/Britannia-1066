@@ -21,7 +21,7 @@ final class SettlementScreen extends Screen {
     private record Hit(int x,int y,int w,int h,Runnable run){boolean has(double a,double b){return a>=x&&b>=y&&a<x+w&&b<y+h;}}
     SettlementScreen(JsonObject data){super(Text.literal("村庄查看/编辑"));update(data);}
     boolean same(JsonObject next){return str(data,"context").equals(str(next,"context"));}
-    void update(JsonObject next){data=next;token=num(data,"token");cx=num(data,"cx");cz=num(data,"cz");r=num(data,"r");}
+    void update(JsonObject next){if(data!=null&&plot&&next.has("queue")&&data.has("queue")&&next.getAsJsonArray("queue").size()>data.getAsJsonArray("queue").size()){var q=next.getAsJsonArray("queue");queued=str(q.get(q.size()-1).getAsJsonObject(),"id");plot=false;selected="";scroll=0;}data=next;token=num(data,"token");cx=num(data,"cx");cz=num(data,"cz");r=num(data,"r");}
     private static String str(JsonObject o,String k){return RealmClient.str(o,k);}
     private static int num(JsonObject o,String k){return RealmClient.num(o,k);}
     private static boolean yes(JsonObject o,String k){return o.has(k)&&o.get(k).getAsBoolean();}
@@ -47,8 +47,8 @@ final class SettlementScreen extends Screen {
     private void rect(DrawContext c,JsonObject b,boolean pending,boolean active){
         int xx=num(b,"x"),zz=num(b,"z"),rx=num(b,"rx"),rz=num(b,"rz");
         int x=px(xx-rx),y=pz(zz-rz),w=Math.max(3,px(xx+rx+1)-x),h=Math.max(3,pz(zz+rz+1)-y);
-        c.fill(x+1,y+1,x+w+2,y+h+2,0x90313226);c.fill(x,y,x+w,y+h,pending?0xaacd9951:roof(str(b,"kind")));c.drawBorder(x,y,w,h,active?0xffffe3a0:pending?0xffe7bc6e:0xff534e3b);
-        if(str(b,"kind").equals("FARM")){for(int yy=y+2;yy<y+h-1;yy+=3)c.fill(x+1,yy,x+w-1,yy+1,0xff697848);}
+        c.fill(x+1,y+1,x+w+2,y+h+2,0x90313226);c.fill(x,y,x+w,y+h,pending?0xaacd9951:yes(b,"farm")?0xffa5a85a:roof(str(b,"kind")));c.drawBorder(x,y,w,h,active?0xffffe3a0:pending?0xffe7bc6e:0xff534e3b);
+        if(yes(b,"farm")){for(int yy=y+2;yy<y+h-1;yy+=3)c.fill(x+1,yy,x+w-1,yy+1,0xff697848);}
         else if(h>6&&w>5){c.fill(x+1,y+h/2,x+w-1,y+h/2+1,0xffe0ba7d);}
         if(w>=14&&h>=11&&!pending)c.drawCenteredTextWithShadow(textRenderer,""+num(b,"level"),x+w/2,y+(h-9)/2,0xfff8ecd1);
     }
@@ -65,30 +65,53 @@ final class SettlementScreen extends Screen {
         for(JsonObject b:list("buildings"))if(b.has("zx1")){int x=px(num(b,"zx1")),z=pz(num(b,"zz1")),w=Math.max(2,px(num(b,"zx2")+1)-x),h=Math.max(2,pz(num(b,"zz2")+1)-z);c.fill(x,z,x+w,z+h,0x4557b45a);c.drawBorder(x,z,w,h,0xffa8c989);}
         for(JsonObject b:list("buildings"))rect(c,b,false,selected.equals(str(b,"id")));
         for(JsonObject b:list("queue"))if(str(b,"target").isEmpty())rect(c,b,true,queued.equals(str(b,"id")));
-        if(data.has("warehouseX")){int wx=px(num(data,"warehouseX")),wz=pz(num(data,"warehouseZ"));c.fill(wx-3,wz-3,wx+4,wz+4,0xff3b2e18);c.fill(wx-2,wz-2,wx+3,wz+3,0xfff1ce74);if(mx>=wx-4&&mx<=wx+4&&my>=wz-4&&my<=wz+4)text(c,"0级仓库",wx+5,wz-5,0xfff8e6be);}
+        if(data.has("warehouseX")){int wx=px(num(data,"warehouseX")),wz=pz(num(data,"warehouseZ"));c.fill(wx-3,wz-3,wx+4,wz+4,0xff3b2e18);c.fill(wx-2,wz-2,wx+3,wz+3,0xfff1ce74);if(mx>=wx-4&&mx<=wx+4&&my>=wz-4&&my<=wz+4)text(c,"初始仓库",wx+5,wz-5,0xfff8e6be);}
         if(plot){JsonObject t=list("types").get(type),st=t.getAsJsonArray("styles").get(style).getAsJsonObject();int rx=num(st,"rx"),rz=num(st,"rz");int a=px(sx-rx),b=pz(sz-rz),w=Math.max(2,px(sx+rx+1)-a),h=Math.max(2,pz(sz+rz+1)-b);c.fill(a,b,a+w,b+h,0x88e7d594);c.drawBorder(a,b,w,h,0xffffe9a9);}
         if(client!=null&&client.player!=null){int x=px(client.player.getBlockX()),z=pz(client.player.getBlockZ());if(x>=mapX&&x<mapX+mapSize&&z>=mapY&&z<mapY+mapSize){c.fill(x-2,z-2,x+3,z+3,0xfffbf5eb);c.fill(x-1,z-1,x+2,z+2,0xff274638);}}
         c.disableScissor();text(c,"N",mapX+mapSize-10,mapY+3,GOLD);
+        if(mx>=mapX&&mx<mapX+mapSize&&my>=mapY&&my<mapY+mapSize){
+            int wx=xAt(mx),wz=zAt(my);JsonObject hover=null;List<JsonObject> all=new ArrayList<>(list("buildings"));all.addAll(list("queue"));
+            for(JsonObject item:all)if(Math.abs(wx-num(item,"x"))<=num(item,"rx")&&Math.abs(wz-num(item,"z"))<=num(item,"rz")){hover=item;break;}
+            if(hover!=null){int xx=num(hover,"x"),zz=num(hover,"z"),rx=num(hover,"rx"),rz=num(hover,"rz");
+                int xa=px(xx-rx),za=pz(zz-rz),ww=Math.max(2,px(xx+rx+1)-xa),hh=Math.max(2,pz(zz+rz+1)-za);
+                c.drawBorder(xa,za,ww,hh,0xfffff1b8);
+                String a=str(hover,"name")+" · Lv."+Math.max(1,num(hover,"level")),b="宣称区域 "+(2*rx+1)+"×"+(2*rz+1)+"（"+((2*rx+1)*(2*rz+1))+"格）",d="X "+(xx-rx)+"~"+(xx+rx)+" / Z "+(zz-rz)+"~"+(zz+rz);
+                int tw=Math.min(sideX-6,Math.max(textRenderer.getWidth(a),Math.max(textRenderer.getWidth(b),textRenderer.getWidth(d)))+12),tx=Math.max(2,Math.min(mx+9,sideX-tw-3)),ty=Math.min(my+9,height-43);
+                c.fill(tx,ty,tx+tw,ty+39,0xf3202d23);c.drawBorder(tx,ty,tw,39,GOLD);text(c,fit(a,tw-8),tx+4,ty+4,GOLD);text(c,fit(b,tw-8),tx+4,ty+15,INK);text(c,fit(d,tw-8),tx+4,ty+26,DIM);
+            }
+        }
         c.fill(sideX,top,width,height-footer,0xff202f25);c.fill(sideX,top,sideX+1,height-footer,BORDER);
         c.enableScissor(sideX+2,top,width,height-footer);
-        int x=sideX+7,w=sideW-12,y=top+5-scroll;boolean edit=yes(data,"edit");
+        int x=sideX+7,w=sideW-12,y=top+5-scroll;boolean edit=yes(data,"edit");String notice=str(data,"notice");if(!notice.isEmpty()){String first=textRenderer.trimToWidth(notice,w);text(c,first,x,y,GOLD);y+=12;if(first.length()<notice.length()){text(c,fit(notice.substring(first.length()),w),x,y,GOLD);y+=12;}}
         JsonObject b=get("buildings",selected),q=get("queue",queued);
         if(b!=null){
-            text(c,str(b,"name")+" · "+num(b,"level")+"级",x,y,GOLD);y+=14;text(c,fit(str(b,"effect"),w),x,y,INK);y+=14;
+            text(c,fit(str(b,"name")+" · Lv."+num(b,"level"),w),x,y,GOLD);y+=14;text(c,"宣称 "+(2*num(b,"rx")+1)+"×"+(2*num(b,"rz")+1)+" 格",x,y,DIM);y+=12;text(c,fit(str(b,"effect"),w),x,y,INK);y+=14;
             if(b.has("posts")){text(c,fit("岗位 "+str(b,"posts"),w),x,y,GOLD);y+=13;}
             if(b.has("policy")){text(c,fit(str(b,"policy"),w),x,y,DIM);y+=12;if(b.has("guardAction")){button(c,"切换卫兵政策",x,y,w,16,true,false,()->RealmClient.click(token,num(b,"guardAction")),mx,my,true);y+=19;}}
             if(b.has("zone")){text(c,fit("伐木区 "+str(b,"zone"),w),x,y,DIM);y+=12;if(b.has("wandAction")){button(c,"领取选区魔棒",x,y,w,16,true,false,()->RealmClient.click(token,num(b,"wandAction")),mx,my,true);y+=19;}}
             if(b.has("mineProgress")){text(c,"竖井开掘 "+num(b,"mineProgress")+"%",x,y,GOLD);y+=12;}
             String pending=str(b,"pending");if(!pending.isEmpty()){text(c,fit(pending,w),x,y,DIM);y+=13;}
-            else if(num(b,"upgrade")>=0){text(c,"升级至 "+(num(b,"level")+1)+"级",x,y,GOLD);y+=13;y=cost(c,b.getAsJsonArray("cost"),x,y);button(c,"加入升级队列",x,y,w,17,true,false,()->RealmClient.click(token,num(b,"upgrade")),mx,my,true);y+=22;}
+            else if(num(b,"upgrade")>=0){text(c,"升级至 "+(num(b,"level")+1)+"级",x,y,GOLD);y+=13;y=cost(c,b.getAsJsonArray("cost"),x,y);button(c,"AI 升级",x,y,w,17,true,false,()->RealmClient.click(token,num(b,"upgrade")),mx,my,true);y+=19;if(b.has("manualUpgrade")){button(c,"自建升级 · 验收",x,y,w,17,true,false,()->RealmClient.click(token,num(b,"manualUpgrade")),mx,my,true);y+=20;}}
             else{text(c,num(b,"level")>=3?"已达最高等级":"仅管理者可升级",x,y,DIM);y+=14;}
-        }else if(q!=null){text(c,fit(str(q,"name"),w),x,y,GOLD);y+=14;text(c,fit(str(q,"status")+" "+num(q,"progress")+"/"+num(q,"total"),w),x,y,DIM);y+=12;int pct=100*num(q,"progress")/Math.max(1,num(q,"total"));c.fill(x,y,x+w,y+5,0xff111b16);c.fill(x,y,x+w*pct/100,y+5,0xff83ad78);y+=8;text(c,pct+"%",x,y,GOLD);y+=12;if(num(q,"cancel")>=0){button(c,"取消剩余施工",x,y,w,17,true,false,()->RealmClient.click(token,num(q,"cancel")),mx,my,true);y+=22;}}
+        }else if(q!=null){
+            text(c,fit(str(q,"name"),w),x,y,GOLD);y+=14;text(c,fit(str(q,"status"),w),x,y,DIM);y+=12;
+            text(c,"宣称 "+(2*num(q,"rx")+1)+"×"+(2*num(q,"rz")+1)+" · Y "+num(q,"y"),x,y,DIM);y+=12;
+            if(yes(q,"manual")){
+                text(c,"按以下要求自行建造",x,y,GOLD);y+=13;y=cost(c,q.getAsJsonArray("remaining"),x,y);
+                if(q.has("confirm")){button(c,"确认完成 · 验收",x,y,w,18,true,false,()->RealmClient.click(token,num(q,"confirm")),mx,my,true);y+=21;}
+            }else{
+                int pct=100*num(q,"progress")/Math.max(1,num(q,"total"));c.fill(x,y,x+w,y+5,0xff111b16);c.fill(x,y,x+w*pct/100,y+5,0xff83ad78);y+=8;text(c,pct+"% · "+num(q,"progress")+"/"+num(q,"total"),x,y,GOLD);y+=13;text(c,"剩余施工用料",x,y,GOLD);y+=12;y=cost(c,q.getAsJsonArray("remaining"),x,y);
+            }
+            if(num(q,"cancel")>=0){button(c,"取消规划",x,y,w,17,true,false,()->RealmClient.click(token,num(q,"cancel")),mx,my,true);y+=22;}
+        }
         else if(plot&&edit){
             text(c,"选址 "+sx+" / "+sz,x,y,GOLD);y+=13;List<JsonObject> types=list("types");int half=(w-3)/2;
-            for(int i=0;i<types.size();i++){int n=i;button(c,str(types.get(i),"name"),x+(i%2)*(half+3),y+(i/2)*17,half,15,true,i==type,()->type=n,mx,my,true);}y+=((types.size()+1)/2)*17+4;
+            for(int i=0;i<types.size();i++){int n=i;button(c,str(types.get(i),"name"),x+(i%2)*(half+3),y+(i/2)*17,half,15,yes(types.get(i),"enabled"),i==type,()->type=n,mx,my,true);}y+=((types.size()+1)/2)*17+4;
             JsonArray styles=types.get(type).getAsJsonArray("styles");for(int i=0;i<styles.size();i++){int n=i;button(c,str(styles.get(i).getAsJsonObject(),"name"),x,y,w,15,true,style==i,()->style=n,mx,my,true);y+=17;}
-            y+=3;text(c,"所需材料",x,y,GOLD);y+=12;y=cost(c,styles.get(style).getAsJsonObject().getAsJsonArray("cost"),x,y);
-            button(c,"提交建造队列",x,y,w,17,true,false,()->RealmClient.build(token,sx,sz,type,style),mx,my,true);y+=22;
+            y+=3;text(c,"基础用料（整地另计）",x,y,GOLD);y+=12;y=cost(c,styles.get(style).getAsJsonObject().getAsJsonArray("cost"),x,y);
+            if(types.get(type).has("seed")){text(c,fit("播种后供种："+material(str(types.get(type),"seed")+" × 1"),w),x,y,DIM);y+=13;}
+            button(c,"AI 建造 · 自动整地",x,y,w,17,true,false,()->RealmClient.build(token,sx,sz,type,style,false),mx,my,true);y+=19;
+            button(c,"宣称区域 · 自行建造",x,y,w,17,true,false,()->RealmClient.build(token,sx,sz,type,style,true),mx,my,true);y+=22;
         }else{text(c,edit?"点击建筑查看升级":"聚落只读查看",x,y,GOLD);y+=14;text(c,edit?"点击空地规划新建筑":yes(data,"local")?"需要村庄管理权限":"进入聚落才可管理",x,y,DIM);y+=14;}
         y+=6;c.fill(x,y,x+w,y+1,BORDER);y+=6;text(c,"建造队列",x,y,GOLD);y+=13;
         for(JsonObject order:list("queue")){String id=str(order,"id");button(c,str(order,"name")+" "+num(order,"progress")+"/"+num(order,"total"),x,y,w,18,true,queued.equals(id),()->{queued=id;selected="";plot=false;scroll=0;},mx,my,true);y+=21;}

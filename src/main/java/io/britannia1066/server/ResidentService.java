@@ -42,7 +42,7 @@ final class ResidentService implements Listener {
         Bukkit.getScheduler().runTaskTimer(plugin,this::act,80,30);
         Bukkit.getScheduler().runTaskTimer(plugin,this::climbTick,81,1);
     }
-    private World world(){return Bukkit.getWorld(plugin.getConfig().getString("world","britannia_workforce"));}
+    private World world(){return Bukkit.getWorld(plugin.getConfig().getString("world","britannia_builders"));}
     private String village(Entity e){return e.getPersistentDataContainer().get(residentKey,PersistentDataType.STRING);}
     private boolean loaded(World w,Site s){for(int x=Math.floorDiv(s.x()-R,16);x<=Math.floorDiv(s.x()+R,16);x++)for(int z=Math.floorDiv(s.z()-R,16);z<=Math.floorDiv(s.z()+R,16);z++)if(!w.isChunkLoaded(x,z))return false;return true;}
     private Person person(Villager v){
@@ -119,7 +119,7 @@ final class ResidentService implements Listener {
         }
         if(phase.equals("social"))return safe(w,s,s.x()+((p.slot()*7+(int)a.step)%13)-6,s.z()+((p.slot()*5+(int)a.step)%13)-6);
         var work=realm.villages().workplace(p);
-        if(work!=null){if(work.type()==Construction.Type.FARM)return safe(w,s,work.x(),work.z()-work.halfZ()-1);
+        if(work!=null){if(work.type().farm())return safe(w,s,work.x(),work.z()-work.halfZ()-1);
             if(p.job()==Job.GUARD){int[][] patrol={{0,-15},{15,0},{0,15},{-15,0}};int[] off=patrol[(int)((a.step/8+p.slot())%4)];return safe(w,s,s.x()+off[0],s.z()+off[1]);}
             return safe(w,s,work.x(),work.z()+work.halfZ()+1);}
         return safe(w,s,s.x()+p.slot()%5-2,s.z()+5);
@@ -153,6 +153,7 @@ final class ResidentService implements Listener {
                 else{v.getPathfinder().moveTo(a.target,1);duty(p,"返回床位");}continue;
             }
             if(v.isSleeping())v.wakeup();
+            if((p.job()==Job.FARMER||p.job()==Job.HAULER)&&a.step%10==0&&bakeAtStorage(w,s,v,p,work))continue;
             if(!a.phase.equals("work")){a.phase="work";a.target=null;}
             if(p.job()==Job.UNEMPLOYED){duty(p,"待业 · 需要空缺岗位");if(a.delivery){if(depositCentral(w,s,v,p,1))a.delivery=false;}else if(a.target==null||a.step%12==0){a.target=destination(w,s,p,a,"social");if(a.target!=null)v.getPathfinder().moveTo(a.target,.8);}continue;}
             if(work==null){duty(p,"岗位建筑尚未就绪");continue;}
@@ -160,7 +161,7 @@ final class ResidentService implements Listener {
             if(a.delivery){if(deliverWork(w,s,v,p,work))a.delivery=false;continue;}
             if(requiresTool(p.job())&&!ensureTool(w,s,v,p,work))continue;
             switch(p.job()){
-                case BUILDER -> {if(a.step%Math.max(1,4-p.aptitude(Job.BUILDER)/30)==0)build(w,s,v,p);}
+                case BUILDER -> {if(a.step%Math.max(1,3-p.aptitude(Job.BUILDER)/40)==0)build(w,s,v,p);}
                 case FARMER -> {if(a.step%2==0)farm(w,s,v,p,work);}
                 case GUARD -> guard(v,p,s,work);
                 case WOODCUTTER -> {if(a.step%Math.max(1,4-p.aptitude(Job.WOODCUTTER)/30)==0)harvest(w,s,v,p,work,a);}
@@ -171,44 +172,51 @@ final class ResidentService implements Listener {
     }
     private void farm(World w,Site s,Villager v,Person p,Construction.Building work){
         Backpack bag=people().pack(p);Agent agent=agents.get(v.getUniqueId());
-        if(agent.replant!=null){
-            Block replant=agent.replant.getBlock();if(replant.getType().isAir()&&replant.getRelative(BlockFace.DOWN).getType()==Material.FARMLAND){
-                if(bag.count(agent.seed.name())==0){fetchWork(w,s,v,p,work,agent.seed,Math.min(4,agent.seed.getMaxStackSize()));return;}
-                if(!approach(v,replant,4)){duty(p,"返回农田播种");return;}
-                Material crop=switch(agent.seed){case CARROT->Material.CARROTS;case POTATO->Material.POTATOES;case BEETROOT_SEEDS->Material.BEETROOTS;default->Material.WHEAT;};
-                bag.take(agent.seed.name(),1);replant.setType(crop,false);people().energy(p,-1);v.swingMainHand();duty(p,"播种完成");agent.replant=null;return;
-            }agent.replant=null;
-        }
-        Block best=null;double distance=Double.MAX_VALUE;
-        for(int x=work.x()-work.halfX();x<=work.x()+work.halfX();x++)for(int z=work.z()-work.halfZ();z<=work.z()+work.halfZ();z++){
+        Construction.Crop crop=work.type().crop();Material seed=Material.valueOf(crop.seed),plant=Material.valueOf(crop.plant),output=Material.valueOf(crop.output);
+        Block best=null;boolean harvest=false;double distance=Double.MAX_VALUE;boolean manual=manualBuilt(s,work);
+        for(int x=work.x()-work.halfX();x<=work.x()+work.halfX();x++)for(int z=work.z()-work.halfZ();z<=work.z()+work.halfZ();z++)for(int dy=manual?-3:0;dy<=(manual?6:0);dy++){
             if(realm.protectedBlock(x,z))continue;
-            Block ground=w.getBlockAt(x,work.y(),z),b=ground.getRelative(BlockFace.UP);
-            if(ground.getType()!=Material.FARMLAND)continue;
-            boolean ripe=b.getBlockData() instanceof Ageable age&&isCrop(b.getType())&&age.getAge()==age.getMaximumAge();
-            boolean empty=b.getType().isAir();if(!ripe&&!empty)continue;
-            double d=v.getLocation().distanceSquared(b.getLocation());if(d<distance){distance=d;best=b;}
+            Block ground=w.getBlockAt(x,work.y()+dy,z),b=ground.getRelative(BlockFace.UP);
+            if(b.getState() instanceof Container)continue;
+            boolean ripe=false,empty=false;
+            if(crop.farmland()){
+                if(ground.getType()==Material.FARMLAND){
+                    empty=b.getType().isAir();
+                    ripe=!crop.fruit()&&b.getType()==plant&&b.getBlockData() instanceof Ageable age&&age.getAge()==age.getMaximumAge();
+                }
+                if(crop.fruit()&&b.getType()==(crop==Construction.Crop.MELON?Material.MELON:Material.PUMPKIN))ripe=true;
+            }else if((manual||crop.plantingCell(x-work.x(),z-work.z()))&&(ground.getType()==Material.DIRT||ground.getType()==Material.GRASS_BLOCK||ground.getType()==Material.SAND)){
+                empty=b.getType().isAir()&&(crop!=Construction.Crop.CANE||List.of(BlockFace.NORTH,BlockFace.SOUTH,BlockFace.EAST,BlockFace.WEST).stream().anyMatch(f->ground.getRelative(f).getType()==Material.WATER));
+                if(crop==Construction.Crop.CANE&&b.getType()==plant&&b.getRelative(BlockFace.UP).getType()==plant){
+                    b=b.getRelative(BlockFace.UP);while(b.getRelative(BlockFace.UP).getType()==plant)b=b.getRelative(BlockFace.UP);ripe=true;
+                }
+                if(crop==Construction.Crop.BERRY&&b.getType()==plant&&b.getBlockData() instanceof Ageable age&&age.getAge()==age.getMaximumAge())ripe=true;
+            }
+            if(!ripe&&!empty)continue;
+            double d=v.getLocation().distanceSquared(b.getLocation());
+            if(best==null||ripe&&!harvest||ripe==harvest&&d<distance){best=b;harvest=ripe;distance=d;}
         }
-        if(best==null){duty(p,"农田 · 等待成熟");return;}
-        if(best.getType().isAir()){
-            Material seed=List.of(Material.WHEAT_SEEDS,Material.CARROT,Material.POTATO,Material.BEETROOT_SEEDS).stream().filter(m->bag.count(m.name())>0).findFirst().orElse(null);
-            if(seed==null){fetchWork(w,s,v,p,work,Material.WHEAT_SEEDS,8);return;}
-            if(!approach(v,best,4.0)){duty(p,"前往所属农田");return;}
-            Material crop=switch(seed){case CARROT->Material.CARROTS;case POTATO->Material.POTATOES;case BEETROOT_SEEDS->Material.BEETROOTS;default->Material.WHEAT;};
-            bag.take(seed.name(),1);best.setType(crop,false);people().energy(p,-1);v.swingMainHand();duty(p,"播种");return;
+        if(best==null){duty(p,"农场 · 等待成熟");return;}
+        if(!harvest){
+            if(bag.count(seed.name())==0){fetchWork(w,s,v,p,work,seed,8);return;}
+            if(!approach(v,best,3.5)){duty(p,"前往所属农场");return;}
+            bag.take(seed.name(),1);best.setType(plant,true);people().energy(p,-1);v.swingMainHand();duty(p,"播种 · "+work.type().label);return;
         }
-        if(!approach(v,best,4.0)){duty(p,"前往所属农田");return;}
-        Material crop=best.getType();Map<Material,Integer> drops=new EnumMap<>(Material.class);
-        for(ItemStack drop:best.getDrops())drops.merge(drop.getType(),drop.getAmount(),Integer::sum);
-        Material yield=switch(crop){case WHEAT->Material.WHEAT;case CARROTS->Material.CARROT;case POTATOES->Material.POTATO;default->Material.BEETROOT;};
-        if(Math.random()<p.aptitude(Job.FARMER)/100.0)drops.merge(yield,1,Integer::sum);
-        if(Math.random()<Math.max(0,p.aptitude(Job.FARMER)-60)/100.0)drops.merge(yield,1,Integer::sum);
+        if(!approach(v,best,3.5)){duty(p,"前往收获");return;}
+        Map<Material,Integer> drops=new EnumMap<>(Material.class);
+        if(crop==Construction.Crop.BERRY)drops.put(output,2+java.util.concurrent.ThreadLocalRandom.current().nextInt(2));
+        else for(ItemStack drop:best.getDrops())drops.merge(drop.getType(),drop.getAmount(),Integer::sum);
+        if(drops.isEmpty())drops.put(output,1);
+        // Only increase consumable plant output; preserve vanilla seed drops.
+        if(Math.random()<Math.min(1,p.aptitude(Job.FARMER)/100.0+(work.level()-1)*.15))drops.merge(output,1,Integer::sum);
+        if(Math.random()<Math.max(0,p.aptitude(Job.FARMER)-60)/100.0)drops.merge(output,1,Integer::sum);
         Backpack trial=Backpack.decode(bag.encode());for(var e:drops.entrySet())if(trial.add(e.getKey().name(),e.getValue(),e.getKey().getMaxStackSize())!=e.getValue()){agent.delivery=true;return;}
         for(var e:drops.entrySet())bag.add(e.getKey().name(),e.getValue(),e.getKey().getMaxStackSize());
-        agent.replant=best.getLocation();agent.seed=switch(crop){case WHEAT->Material.WHEAT_SEEDS;case BEETROOTS->Material.BEETROOT_SEEDS;case CARROTS->Material.CARROT;default->Material.POTATO;};
-        best.setType(Material.AIR,false);v.swingMainHand();people().energy(p,-2);realm.villages().activity(s.id(),true,Math.max(1,drops.getOrDefault(yield,0)),2);
-        agent.delivery=true;duty(p,"收获 · 准备入箱后播种");
+        if(crop==Construction.Crop.BERRY){Ageable age=(Ageable)best.getBlockData();age.setAge(1);best.setBlockData(age,true);}
+        else best.setType(Material.AIR,true);
+        v.swingMainHand();people().energy(p,-2);realm.villages().activity(s.id(),true,Math.max(1,drops.getOrDefault(output,0)),2);
+        agent.delivery=true;duty(p,"收获 · 运往岗位箱");
     }
-    private boolean isCrop(Material m){return m==Material.WHEAT||m==Material.CARROTS||m==Material.POTATOES||m==Material.BEETROOTS;}
     private boolean friendly(Site s,Player p){return realm.villageManager(p.getUniqueId(),s.id())||realm.villages().workplaces().friendly(s.id(),p.getUniqueId());}
     private boolean validPlayer(Site s,Player q){
         if(q.isDead()||q.getGameMode()!=GameMode.SURVIVAL||Math.abs(q.getLocation().getX()-s.x())>R-1||Math.abs(q.getLocation().getZ()-s.z())>R-1)return false;
@@ -251,12 +259,12 @@ final class ResidentService implements Listener {
             Block b=w.getBlockAt(x,y,z);
             if(!(b.getType().isAir()||b.getType()==Material.SHORT_GRASS||b.getType()==Material.FERN)||!natural(b.getRelative(BlockFace.DOWN).getType())||!b.getRelative(BlockFace.UP).isPassable())continue;
             if(realm.villages().buildings(s.id()).stream().anyMatch(q->Math.abs(x-q.x())<=q.halfX()&&Math.abs(z-q.z())<=q.halfZ()))continue;
-            b.setType(Material.CHEST,false);if(b.getState() instanceof Chest c){c.getPersistentDataContainer().set(warehouseKey,PersistentDataType.STRING,s.id());c.setCustomName("§6"+s.name()+" · 仓库（0级）");c.update(true,false);}
+            b.setType(Material.CHEST,false);if(b.getState() instanceof Chest c){c.getPersistentDataContainer().set(warehouseKey,PersistentDataType.STRING,s.id());c.setCustomName("§6"+s.name()+" · 仓库（初始）");c.update(true,false);}
             warehouses.put(s.id(),b.getLocation());return b;
         }return null;
     }
     private List<Block> stores(World w,Site s){
-        List<Block> list=new ArrayList<>();for(var o:realm.villages().construction().orders(s.id()))if(o.complete()&&!o.upgrade()&&o.type()==Construction.Type.STOREHOUSE){
+        List<Block> list=new ArrayList<>();for(var o:realm.villages().construction().orders(s.id()))if(o.complete()&&!o.upgrade()&&(o.type()==Construction.Type.STOREHOUSE||o.type()==Construction.Type.GRANARY)){
             for(var pos:o.plan())if(pos.block().equals("CHEST")||pos.block().equals("BARREL")){Block b=w.getBlockAt(o.x()+pos.dx(),o.y()+pos.dy(),o.z()+pos.dz());if(b.getType().name().equals(pos.block()))list.add(b);}
         }
         Block first=warehouse(w,s,true);if(first!=null)list.add(first);return list;
@@ -310,12 +318,12 @@ final class ResidentService implements Listener {
             if(store.getState() instanceof Chest chest&&!chest.getPersistentDataContainer().has(starterSuppliesKey,PersistentDataType.BYTE)){
                 int pop=Math.max(3,realm.villages().village(s.id()).population());
                 chest.getPersistentDataContainer().set(starterSuppliesKey,PersistentDataType.BYTE,(byte)1);chest.update();
-                storage(store).addItem(new ItemStack(Material.BREAD,Math.min(64,pop*8)),new ItemStack(Material.WHEAT_SEEDS,16),new ItemStack(Material.WOODEN_SWORD),new ItemStack(Material.WOODEN_AXE),new ItemStack(Material.WOODEN_PICKAXE),new ItemStack(Material.LADDER,16));
+                storage(store).addItem(new ItemStack(Material.BREAD,Math.min(64,pop*8)),new ItemStack(Material.WHEAT_SEEDS,16),new ItemStack(Material.WOODEN_SWORD),new ItemStack(Material.WOODEN_AXE),new ItemStack(Material.WOODEN_PICKAXE),new ItemStack(Material.LADDER,16),new ItemStack(Material.WATER_BUCKET),new ItemStack(Material.OAK_PLANKS,48),new ItemStack(Material.COBBLESTONE,24),new ItemStack(Material.DIRT,24),new ItemStack(Material.CHEST));
             }
         }
         for(var type:List.of(Construction.Type.WORKSHOP,Construction.Type.GUARDHOUSE,Construction.Type.FARM)){
             String id=VillageEconomy.baseId(type);if(works.anchor(s.id(),id)!=null)continue;
-            if(type==Construction.Type.FARM&&realm.villages().buildings(s.id()).stream().anyMatch(b->b.type()==type))continue;
+            if(type==Construction.Type.FARM&&realm.villages().buildings(s.id()).stream().anyMatch(b->b.type().farm()))continue;
             Workplaces.Anchor candidate=findPad(w,s,id,type);if(candidate==null)continue;
             int x=candidate.x(),y=candidate.y(),z=candidate.z();
             if(type==Construction.Type.FARM){
@@ -336,8 +344,13 @@ final class ResidentService implements Listener {
         }
         for(var b:realm.villages().buildings(s.id()))if(Workplaces.job(b.type())!=Job.UNEMPLOYED){
             Block box=workChest(w,s,b);boolean hasStructure=box!=null&&storage(box)!=null;
-            if(b.type()==Construction.Type.FARM){boolean farmland=false;for(int x=b.x()-b.halfX();x<=b.x()+b.halfX()&&!farmland;x++)for(int z=b.z()-b.halfZ();z<=b.z()+b.halfZ();z++)if(w.getBlockAt(x,b.y(),z).getType()==Material.FARMLAND){farmland=true;break;}hasStructure&=farmland;}
-            else if(!b.id().startsWith("base_")){int solid=0;for(int dx:new int[]{-3,3})for(int dz:new int[]{-4,4})if(w.getBlockAt(b.x()+dx,b.y(),b.z()+dz).getType().isSolid())solid++;hasStructure&=solid>=2;}
+            if(b.type().farm()){
+                boolean ground=false;for(int x=b.x()-b.halfX();x<=b.x()+b.halfX()&&!ground;x++)for(int z=b.z()-b.halfZ();z<=b.z()+b.halfZ();z++){
+                    for(int dy=manualBuilt(s,b)?-3:0;dy<=(manualBuilt(s,b)?6:0);dy++){Material mat=w.getBlockAt(x,b.y()+dy,z).getType();if(b.type().crop().farmland()?mat==Material.FARMLAND:mat==Material.DIRT||mat==Material.GRASS_BLOCK||mat==Material.SAND){ground=true;break;}}
+                }hasStructure&=ground;
+            }else if(!b.id().startsWith("base_")&&b.type()!=Construction.Type.MINE&&!manualBuilt(s,b)){
+                hasStructure&=w.getBlockAt(b.x(),b.y(),b.z()).getType().isSolid();
+            }
             works.active(s.id(),b.id(),hasStructure);
         }
     }
@@ -348,16 +361,14 @@ final class ResidentService implements Listener {
             int xx=s.x()+x,zz=s.z()+z;
             if(buildings.stream().anyMatch(b->Math.abs(xx-b.x())<=b.halfX()+2&&Math.abs(zz-b.z())<=b.halfZ()+2)||markedNear(xx,zz,s))continue;
             if(realm.villages().construction().orders(s.id()).stream().anyMatch(o->!o.complete()&&Math.abs(xx-o.x())<=Construction.halfX(o.type(),o.style())+2&&Math.abs(zz-o.z())<=Construction.halfZ(o.type(),o.style())+2))continue;
-            int y=s.generated()?geography.elevation(xx,zz):w.getHighestBlockYAt(xx,zz);
-            while(y>w.getMinHeight()+1&&w.getBlockAt(xx,y,zz).isPassable())y--;
+            int y=surface(w,xx,zz);
             boolean clear=true;
-            for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++){
-                Block b=w.getBlockAt(xx+dx,y,zz+dz);
-                if(realm.protectedBlock(b.getX(),b.getZ())||!natural(b.getType())||!b.getRelative(BlockFace.UP).isPassable()||b.getRelative(BlockFace.UP).isLiquid()||!b.getRelative(0,2,0).isPassable()||b.getRelative(0,2,0).isLiquid()){clear=false;break;}
-            }
-            if(clear)return new Workplaces.Anchor(id,type,xx,y,zz,1,1);
+            for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++)if(realm.protectedBlock(xx+dx,zz+dz))clear=false;
+            if(!clear)continue;Plot survey=survey(w,xx,zz,1,1);
+            if(survey.grade()!=null){gradeNow(w,xx,zz,survey.grade());return new Workplaces.Anchor(id,type,xx,survey.grade().y(),zz,1,1);}
         }return null;
     }
+    private boolean manualBuilt(Site s,Construction.Building b){return b.id().startsWith("built_")&&realm.villages().construction().orders(s.id()).stream().anyMatch(o->("built_"+o.id()).equals(b.id())&&o.complete()&&!o.upgrade()&&o.manual());}
     private Block workChest(World w,Site s,Construction.Building b){
         if(b.type()==Construction.Type.STOREHOUSE&&b.id().startsWith("base_"))return warehouse(w,s,true);
         String key=s.id()+"|"+b.id();Location cached=workboxes.get(key);
@@ -365,11 +376,16 @@ final class ResidentService implements Listener {
         // Completed blueprints contain dedicated chests; initial building pads use their centre.
         Block box=null;
         if(b.id().startsWith("built_")){for(var o:realm.villages().construction().orders(s.id()))if(("built_"+o.id()).equals(b.id())&&o.complete()&&!o.upgrade()){
-            for(var q:o.plan())if(q.block().equals("CHEST")||q.block().equals("BARREL")){Block candidate=w.getBlockAt(o.x()+q.dx(),o.y()+q.dy(),o.z()+q.dz());if(storage(candidate)!=null){box=candidate;break;}}
+            for(var q:o.plan())if(q.block().equals("CHEST")||q.block().equals("BARREL")||q.block().equals("TRAPPED_CHEST")){Block candidate=w.getBlockAt(o.x()+q.dx(),o.y()+q.dy(),o.z()+q.dz());if(storage(candidate)!=null){box=candidate;break;}}
         }}
-        else if(b.id().startsWith("base_")&&b.type()!=Construction.Type.FARM){Block candidate=w.getBlockAt(b.x(),b.y()+1,b.z());if(storage(candidate)!=null)box=candidate;}
-        if(box==null&&b.type()==Construction.Type.FARM&&!b.id().startsWith("built_")){
-            // Existing generated fields get a dedicated crate beside the actual field.
+        else if(b.id().startsWith("base_")&&!b.type().farm()){Block candidate=w.getBlockAt(b.x(),b.y()+1,b.z());if(storage(candidate)!=null)box=candidate;}
+        if(box==null&&b.type().farm()&&!b.id().startsWith("built_")){
+            // Initial/generated field crate stays in its own declared plot.
+            Block corner=w.getBlockAt(b.x()-b.halfX(),b.y()+1,b.z()-b.halfZ());
+            if(corner.getState() instanceof Container c&&key.equals(c.getPersistentDataContainer().get(workChestKey,PersistentDataType.STRING)))box=corner;
+            else if(!realm.protectedBlock(corner.getX(),corner.getZ())&&(corner.getType().isAir()||corner.getType().name().equals(b.type().crop().plant))){
+                corner.getRelative(BlockFace.DOWN).setType(Material.DIRT,false);corner.setType(Material.CHEST,false);box=corner;
+            }
             for(int dx=-b.halfX()-2;dx<=b.halfX()+2&&box==null;dx++)for(int dz=-b.halfZ()-2;dz<=b.halfZ()+2;dz++){
                 if(Math.abs(dx)<=b.halfX()&&Math.abs(dz)<=b.halfZ())continue;
                 int x=b.x()+dx,z=b.z()+dz,y=s.generated()?geography.elevation(x,z)+1:w.getHighestBlockYAt(x,z)+1;
@@ -397,8 +413,7 @@ final class ResidentService implements Listener {
     private boolean fetchWork(World w,Site s,Villager v,Person p,Construction.Building b,Material mat,int count){
         Block local=workChest(w,s,b);
         if(local!=null&&CharterService.count(storage(local),mat)>0)return takeFrom(v,p,local,mat,count,1);
-        if(!hasHauler(s)||b.type()==Construction.Type.STOREHOUSE)return fetch(w,s,v,p,mat,count);
-        duty(p,"等待搬运工配送 "+mat.name());return false;
+        return fetch(w,s,v,p,mat,count);
     }
     private boolean reserve(Person p,Material mat){return requiresTool(p.job())&&toolFor(p.job(),mat)||p.job()==Job.GUARD&&mat==Material.ARROW||p.job()==Job.MINER&&mat==Material.LADDER;}
     private boolean unload(Villager v,Person p,Block b,double speed,boolean keepTools){
@@ -442,7 +457,7 @@ final class ResidentService implements Listener {
         List<Person> workers=people().people(s.id(),realm.villages().village(s.id()).population()).stream().filter(p->p.post().startsWith(b.id()+"@")).toList();if(workers.isEmpty())return need;
         if(job==Job.BUILDER){var order=realm.villages().construction().current(s.id());if(order!=null)for(int i=order.progress();i<Math.min(order.total(),order.progress()+96);i++){
             String material=order.plan().get(i).cost();if(!material.isEmpty())need.merge(Material.valueOf(material),1,(a,c)->Math.min(32,a+c));}}
-        if(job==Job.FARMER)need.put(Material.WHEAT_SEEDS,8);
+        if(job==Job.FARMER)need.put(Material.valueOf(b.type().crop().seed),8);
         if(requiresTool(job)){
             Block box=workChest(w,s,b);Inventory local=box==null?null:storage(box);
             for(Person p:workers)if(toolInPack(p,job)==null){
@@ -475,26 +490,44 @@ final class ResidentService implements Listener {
                 int excess=CharterService.count(inv,mat)-need.getOrDefault(mat,0);
                 // A farm keeps replanting seeds; a tool chest always keeps one spare of each proper tool.
                 if(toolFor(Workplaces.job(b.type()),mat))excess--;
-                if(b.type()==Construction.Type.FARM&&List.of(Material.CARROT,Material.POTATO,Material.BEETROOT_SEEDS).contains(mat))excess-=4;
+
                 if(excess<=0||stores(w,s).stream().noneMatch(sh->room(storage(sh),mat)>0))continue;
                 if(takeFrom(v,p,box,mat,Math.min(32,excess),speed)){a.haulDestination="";people().energy(p,-1);}return;
             }
         }
         duty(p,"仓储 · 等待配送任务");
     }
-    private int physicalFood(World w,Site s){
-        Set<Block> boxes=new HashSet<>(stores(w,s));for(var b:realm.villages().buildings(s.id()))if(b.type()==Construction.Type.FARM){Block box=workChest(w,s,b);if(box!=null)boxes.add(box);}
-        int total=0;for(Block box:boxes){Inventory inv=storage(box);if(inv==null)continue;
-            for(Material m:List.of(Material.BREAD,Material.BAKED_POTATO,Material.COOKED_BEEF,Material.COOKED_PORKCHOP,Material.COOKED_CHICKEN,Material.APPLE,Material.CARROT,Material.POTATO,Material.BEETROOT))total+=CharterService.count(inv,m);
-            total+=CharterService.count(inv,Material.WHEAT)/3;
+    private List<Block> foodBoxes(World w,Site s){
+        Set<Block> boxes=new LinkedHashSet<>(stores(w,s));for(var b:realm.villages().buildings(s.id()))if(b.type().farm()||b.type()==Construction.Type.GRANARY){Block box=workChest(w,s,b);if(box!=null&&storage(box)!=null)boxes.add(box);}
+        return List.copyOf(boxes);
+    }
+    private boolean bakeAtStorage(World w,Site s,Villager v,Person p,Construction.Building work){
+        // Minecraft's normal recipe is 3 wheat -> 1 bread. Only convert real stock, never abstract food.
+        List<Block> boxes=new ArrayList<>();if(work!=null){Block local=workChest(w,s,work);if(local!=null)boxes.add(local);}for(Block b:stores(w,s))if(!boxes.contains(b))boxes.add(b);
+        for(Block b:boxes){Inventory inv=storage(b);if(inv==null||CharterService.count(inv,Material.WHEAT)<3||room(inv,Material.BREAD)==0)continue;
+            if(!approach(v,b,3)){duty(p,"前往粮箱制作面包");return true;}
+            int n=Math.min(8,Math.min(CharterService.count(inv,Material.WHEAT)/3,room(inv,Material.BREAD)));
+            if(n>0){CharterService.take(inv,Material.WHEAT,n*3);inv.addItem(new ItemStack(Material.BREAD,n));v.swingMainHand();duty(p,"制作面包 × "+n);return true;}
+        }return false;
+    }
+    private Map<Material,Integer> foods(){Map<Material,Integer> food=new LinkedHashMap<>();
+        food.put(Material.BREAD,35);food.put(Material.BAKED_POTATO,30);food.put(Material.COOKED_BEEF,45);food.put(Material.COOKED_PORKCHOP,45);food.put(Material.COOKED_CHICKEN,35);food.put(Material.APPLE,24);food.put(Material.CARROT,20);food.put(Material.POTATO,14);food.put(Material.BEETROOT,14);food.put(Material.MELON_SLICE,14);food.put(Material.SWEET_BERRIES,12);return food;
+    }
+    private int physicalFood(World w,Site s){int total=0;for(Block box:foodBoxes(w,s)){Inventory inv=storage(box);if(inv==null)continue;
+            for(Material m:foods().keySet())total+=CharterService.count(inv,m);total+=CharterService.count(inv,Material.WHEAT)/3;
         }return total;
     }
     private boolean eat(World w,Site s,Villager v,Person p){
-        Backpack bag=people().pack(p);Map<Material,Integer> food=new LinkedHashMap<>();
-        food.put(Material.BREAD,35);food.put(Material.BAKED_POTATO,30);food.put(Material.COOKED_BEEF,45);food.put(Material.COOKED_PORKCHOP,45);food.put(Material.COOKED_CHICKEN,35);food.put(Material.APPLE,24);food.put(Material.CARROT,20);food.put(Material.POTATO,14);food.put(Material.BEETROOT,14);food.put(Material.WHEAT,30);
-        for(var entry:food.entrySet()){int amount=entry.getKey()==Material.WHEAT?3:1;if(bag.count(entry.getKey().name())>=amount){bag.take(entry.getKey().name(),amount);people().hunger(p,entry.getValue());v.swingMainHand();duty(p,"进食 · 恢复饱食度");return true;}}
-        List<Block> boxes=new ArrayList<>(stores(w,s));for(var b:realm.villages().buildings(s.id()))if(b.type()==Construction.Type.FARM){Block box=workChest(w,s,b);if(box!=null)boxes.add(box);}
-        for(var entry:food.entrySet()){int n=entry.getKey()==Material.WHEAT?3:1;for(Block box:boxes)if(CharterService.count(storage(box),entry.getKey())>=n){takeFrom(v,p,box,entry.getKey(),n,1);duty(p,"前往领取口粮");return true;}}
+        Backpack bag=people().pack(p);Map<Material,Integer> food=foods();
+        for(var entry:food.entrySet())if(bag.count(entry.getKey().name())>0){bag.take(entry.getKey().name(),1);people().hunger(p,entry.getValue());v.swingMainHand();duty(p,"进食 · "+entry.getKey().name());return true;}
+        if(bag.count("WHEAT")>=3&&bag.space("BREAD",64)>0){bag.take("WHEAT",3);bag.add("BREAD",1,64);v.swingMainHand();duty(p,"用三份小麦制作面包");return true;}
+        List<Block> boxes=foodBoxes(w,s);
+        for(var entry:food.entrySet())for(Block box:boxes)if(CharterService.count(storage(box),entry.getKey())>0){
+            // Preserve seeds for replanting when this farm uses its edible crop as seed.
+            if(realm.villages().buildings(s.id()).stream().anyMatch(b->b.type().farm()&&b.type().crop().seed.equals(entry.getKey().name())&&box.equals(workChest(w,s,b)))&&CharterService.count(storage(box),entry.getKey())<=4)continue;
+            takeFrom(v,p,box,entry.getKey(),1,1);duty(p,"前往领取口粮");return true;
+        }
+        for(Block box:boxes)if(CharterService.count(storage(box),Material.WHEAT)>=3){takeFrom(v,p,box,Material.WHEAT,3,1);duty(p,"领取小麦制作面包");return true;}
         duty(p,"饥饿 · 箱子缺少食物");return false;
     }
     private void harvest(World w,Site s,Villager v,Person p,Construction.Building work,Agent a){
@@ -616,32 +649,80 @@ final class ResidentService implements Listener {
         for(int x=zone.x1();x<=zone.x2();x++)for(int z=zone.z1();z<=zone.z2();z++)if(realm.protectedBlock(x,z)){p.sendMessage("§c选区不得包含城堡保护区。");return;}
         realm.villages().workplaces().zone(id,building,zone);for(Agent agent:agents.values())agent.resource=null;plugin.saveNow();p.sendMessage("§a已保存伐木区域 "+zone.width()+"×"+zone.depth()+" 格。");
     }
-    void queue(Player p,String id,Construction.Type type,Construction.Style style){queueAt(p,id,type,style,p.getLocation().getBlockX(),p.getLocation().getBlockZ());}
-    void queueAt(Player p,String id,Construction.Type type,Construction.Style style,int x,int z){
-        Site s=realm.villages().site(id);World w=world();
-        if(s==null||w==null||!local(p,id)||!manager(p,id)){p.sendMessage("§c无村庄管理权限。");return;}
-        int rx=Construction.halfX(type,style),rz=Construction.halfZ(type,style);
-        if(Math.abs((long)x-s.x())>R-rx-1||Math.abs((long)z-s.z())>R-rz-1||!loaded(w,s)){p.sendMessage("§c请在本村范围内选择平坦空地。");return;}
-        int y=w.getHighestBlockYAt(x,z);while(y>w.getMinHeight()+1&&w.getBlockAt(x,y,z).isPassable())y--;
-        for(var b:realm.villages().buildings(id))if(Math.abs(x-b.x())<=rx+b.halfX()&&Math.abs(z-b.z())<=rz+b.halfZ()){p.sendMessage("§c选址与已有建筑重叠。");return;}
-        for(int dx=-rx;dx<=rx;dx++)for(int dz=-rz;dz<=rz;dz++){
-            if(markedNear(x+dx,z+dz,s)||workboxNear(x+dx,z+dz)){p.sendMessage("§c选址与0级仓库重叠。");return;}
-            Block ground=w.getBlockAt(x+dx,y,z+dz);
-            if(!natural(ground.getType())){p.sendMessage("§c选址必须为平坦的原始地面，不覆盖现有建筑。");return;}
-            for(int yy=1;yy<=8;yy++)if(!w.getBlockAt(x+dx,y+yy,z+dz).isPassable()||w.getBlockAt(x+dx,y+yy,z+dz).getType()==Material.WATER){p.sendMessage("§c场地被占用，请清理后重试。");return;}
-            if(!realm.canBuild(p.getUniqueId(),x+dx,z+dz)&&!p.hasPermission("britannia.admin")){p.sendMessage("§c选址处于无权限城堡区。");return;}
-        }
-        if(realm.villages().construction().enqueue(id,type,style,x,y,z)){plugin.saveNow();p.sendMessage("§a建造订单已提交："+type.label+"。请将材料放进村庄仓库。");}
-        else p.sendMessage("§c队列已满或与其他订单重叠。");
+    void queue(Player p,String id,Construction.Type type,Construction.Style style){queueAt(p,id,type,style,p.getLocation().getBlockX(),p.getLocation().getBlockZ(),false);}
+    private record Plot(Construction.Grade grade,String error){}
+    private boolean vegetation(Material m){String n=m.name();return m.isAir()||m==Material.SHORT_GRASS||m==Material.TALL_GRASS||m==Material.FERN||m==Material.LARGE_FERN||m==Material.SNOW||n.endsWith("_FLOWER")||Tag.FLOWERS.isTagged(m);}
+    private boolean natural(Material m){return m==Material.GRASS_BLOCK||m==Material.DIRT||m==Material.COARSE_DIRT||m==Material.ROOTED_DIRT||m==Material.STONE||m==Material.PODZOL||m==Material.SAND||m==Material.GRAVEL||m==Material.DIRT_PATH||m==Material.ANDESITE||m==Material.DIORITE||m==Material.GRANITE||m==Material.CLAY||m==Material.MUD;}
+    private int surface(World w,int x,int z){
+        int y=w.getHighestBlockYAt(x,z);while(y>w.getMinHeight()+1&&vegetation(w.getBlockAt(x,y,z).getType()))y--;
+        return y;
     }
-    private boolean natural(Material m){return m==Material.GRASS_BLOCK||m==Material.DIRT||m==Material.COARSE_DIRT||m==Material.STONE||m==Material.PODZOL||m==Material.SAND||m==Material.GRAVEL||m==Material.DIRT_PATH;}
+    private Plot survey(World w,int x,int z,int rx,int rz){
+        List<Construction.Column> columns=new ArrayList<>();
+        for(int dx=-rx;dx<=rx;dx++)for(int dz=-rz;dz<=rz;dz++){
+            int y=surface(w,x+dx,z+dz);
+            if(!natural(w.getBlockAt(x+dx,y,z+dz).getType()))return new Plot(null,"场地包含水、树木或非自然方块");
+            columns.add(new Construction.Column(dx,dz,y));
+        }
+        Construction.Grade grade=Construction.grade(columns,surface(w,x,z+rz+1),6);
+        if(grade==null||grade.y()<w.getMinHeight()+4||grade.y()+12>=w.getMaxHeight())return new Plot(null,"高差超过6格或高度不安全，请选择附近缓坡");
+        for(var c:columns){
+            for(int yy=grade.y()+1;yy<=Math.max(c.height(),grade.y()+8);yy++){
+                Material mat=w.getBlockAt(x+c.dx(),yy,z+c.dz()).getType();
+                if(yy<=c.height()?!(natural(mat)||vegetation(mat)):!vegetation(mat))return new Plot(null,"施工空间内有树木、积水或建筑方块");
+            }
+            if(c.height()<grade.y()&&!w.getBlockAt(x+c.dx(),c.height(),z+c.dz()).getType().isSolid())return new Plot(null,"地基缺乏支撑");
+        }
+        return new Plot(grade,"");
+    }
+    private void gradeNow(World w,int x,int z,Construction.Grade grade){
+        for(var q:grade.work())w.getBlockAt(x+q.dx(),grade.y()+q.dy(),z+q.dz()).setType(q.block().equals("GRADE_CUT")?Material.AIR:Material.DIRT,false);
+    }
+    String queueAt(Player p,String id,Construction.Type type,Construction.Style style,int x,int z,boolean manual){
+        Site s=realm.villages().site(id);World w=world();
+        if(s==null||w==null||!local(p,id)||!manager(p,id))return notice(p,"无村庄管理权限",false);
+        if(type==Construction.Type.CASTLE&&!s.primary())return notice(p,"城堡仅限领主府建设",false);
+        int rx=Construction.halfX(type,style),rz=Construction.halfZ(type,style);
+        if(Math.abs((long)x-s.x())>R-rx-1||Math.abs((long)z-s.z())>R-rz-1||!loaded(w,s))return notice(p,"请在本聚落已加载的范围内选址",false);
+        for(var b:realm.villages().buildings(id))if(Math.abs(x-b.x())<=rx+b.halfX()&&Math.abs(z-b.z())<=rz+b.halfZ())return notice(p,"选址与已有建筑重叠",false);
+        for(int dx=-rx;dx<=rx;dx++)for(int dz=-rz;dz<=rz;dz++){
+            if(markedNear(x+dx,z+dz,s)||workboxNear(x+dx,z+dz))return notice(p,"选址与初始仓库或岗位箱重叠",false);
+            if(!realm.canBuild(p.getUniqueId(),x+dx,z+dz)&&!p.hasPermission("britannia.admin"))return notice(p,"选址处于无权限城堡区",false);
+        }
+        Plot plot=survey(w,x,z,rx,rz);
+        if(plot.grade()==null)return notice(p,plot.error(),false);
+        var grade=plot.grade();
+        boolean success;
+        if(manual)success=realm.villages().construction().manual(id,type,style,x,grade.y(),z);
+        else{
+            List<Construction.Placement> plan=new ArrayList<>(grade.work());
+            for(var q:Construction.blueprint(type,style)){
+                String cost=q.cost();
+                if(q.block().equals("FARMLAND")||q.block().equals("DIRT")){
+                    int oldY=surface(w,x+q.dx(),z+q.dz());Material old=w.getBlockAt(x+q.dx(),Math.min(oldY,grade.y()),z+q.dz()).getType();
+                    if(oldY<grade.y()||old==Material.DIRT||old==Material.GRASS_BLOCK||old==Material.DIRT_PATH||old==Material.COARSE_DIRT||old==Material.ROOTED_DIRT||old==Material.PODZOL)cost="";
+                }
+                plan.add(new Construction.Placement(q.dx(),q.dy(),q.dz(),q.block(),cost));
+            }
+            success=realm.villages().construction().enqueue(id,type,style,x,grade.y(),z,plan);
+        }
+        if(!success)return notice(p,"队列已满或与另一宣称区域重叠",false);
+        plugin.saveNow();
+        boolean builder=people().people(id,realm.villages().village(id).population()).stream().anyMatch(person->person.job()==Job.BUILDER);
+        return notice(p,manual?"已宣称 · 请自行建造后点击验收":"已提交 · 地基 Y="+grade.y()+" · 整地 "+grade.work().size()+" 格"+(builder?"":" · 请先指派建造工"),true);
+    }
+    private String notice(Player p,String message,boolean okay){p.sendMessage((okay?"§a":"§c")+message);return message;}
     private BlockData data(String name){
+        if(name.equals("GRADE_CUT"))return Material.AIR.createBlockData();
+        if(name.equals("GRADE_FILL"))return Material.DIRT.createBlockData();
+        if(name.equals("FARMLAND")){Farmland f=(Farmland)Material.FARMLAND.createBlockData();f.setMoisture(f.getMaximumMoisture());return f;}
         if(name.startsWith("DOOR_")){Door d=(Door)Material.OAK_DOOR.createBlockData();d.setFacing(BlockFace.SOUTH);d.setHalf(name.equals("DOOR_BOTTOM")?Bisected.Half.BOTTOM:Bisected.Half.TOP);return d;}
         if(name.startsWith("BED_")){Bed bed=(Bed)Material.WHITE_BED.createBlockData();String[] a=name.split("_");bed.setFacing(a.length>2?BlockFace.valueOf(a[2]):BlockFace.SOUTH);bed.setPart(a[1].equals("FOOT")?Bed.Part.FOOT:Bed.Part.HEAD);return bed;}
         return Material.valueOf(name).createBlockData();
     }
     private boolean matches(Block b,Construction.Placement q){
-        BlockData target=data(q.block());if(b.getType()!=target.getMaterial())return false;
+        BlockData target=data(q.block());if(q.block().equals("DIRT")&&b.getType()==Material.GRASS_BLOCK)return true;
+        if(b.getType()!=target.getMaterial())return false;
         if(target instanceof Door d)return b.getBlockData() instanceof Door a&&a.getHalf()==d.getHalf()&&a.getFacing()==d.getFacing();
         if(target instanceof Bed d)return b.getBlockData() instanceof Bed a&&a.getPart()==d.getPart()&&a.getFacing()==d.getFacing();
         return true; // vegetation age, farmland moisture, and other dynamic properties may change.
@@ -653,11 +734,12 @@ final class ResidentService implements Listener {
         Construction.Placement place=order.plan().get(order.progress());boolean supply=place.block().equals("SUPPLY");
         Block b=w.getBlockAt(order.x()+place.dx(),order.y()+place.dy(),order.z()+place.dz());
         if(supply&&order.progress()>0&&!order.plan().get(order.progress()-1).block().equals("SUPPLY")){
-            for(int n=0;n<order.progress();n++){var q=order.plan().get(n);if(!q.block().equals("SUPPLY")&&!matches(w.getBlockAt(order.x()+q.dx(),order.y()+q.dy(),order.z()+q.dz()),q)){construction.replace(s.id(),order.rewind(n));return;}}
+            for(int n=0;n<order.progress();n++){var q=order.plan().get(n);if(!q.block().equals("SUPPLY")&&!q.block().startsWith("GRADE_")&&!matches(w.getBlockAt(order.x()+q.dx(),order.y()+q.dy(),order.z()+q.dz()),q)){construction.replace(s.id(),order.rewind(n));return;}}
         }
+        boolean cut=place.block().equals("GRADE_CUT"),fill=place.block().equals("GRADE_FILL");
         boolean existing=!supply&&matches(b,place);
         if(!existing){
-            if(!supply&&!b.getType().isAir()&&!b.isPassable()&&!(place.dy()==0&&natural(b.getType()))){
+            if(!supply&&!vegetation(b.getType())&&!(natural(b.getType())&&(cut||place.dy()==0))){
                 construction.replace(s.id(),order.status("工地被占用"));duty(p,"工地被占用");return;
             }
             Material cost=place.cost().isEmpty()?null:Material.valueOf(place.cost());
@@ -668,18 +750,67 @@ final class ResidentService implements Listener {
             }
             if(!approach(v,b,supply?4.0:7.5)){construction.replace(s.id(),order.status("步行前往施工点"));duty(p,"携材料前往施工点");return;}
             if(cost!=null){bag.take(cost.name(),1);if(cost==Material.WATER_BUCKET)bag.add("BUCKET",1,16);}
-            if(!supply)b.setBlockData(data(place.block()),false);
-            v.swingMainHand();realm.villages().residents().energy(p,-2);
+            if(cut){
+                Material old=b.getType();Material drop=old==Material.GRASS_BLOCK||old==Material.DIRT_PATH||old==Material.PODZOL?Material.DIRT:old==Material.STONE?Material.COBBLESTONE:old;
+                if(natural(old)&&drop.isItem()&&bag.space(drop.name(),drop.getMaxStackSize())>0)bag.add(drop.name(),1,drop.getMaxStackSize());
+                b.setType(Material.AIR,false);
+            }else if(!supply)b.setBlockData(data(place.block()),false);
+            v.swingMainHand();realm.villages().residents().energy(p,-1);
         }
         order=order.step();
         if(order.complete()){
-            List<Construction.Placement> plan=order.plan();for(int n=0;n<plan.size();n++){var q=plan.get(n);if(q.block().equals("SUPPLY"))continue;
+            List<Construction.Placement> plan=order.plan();for(int n=0;n<plan.size();n++){var q=plan.get(n);if(q.block().equals("SUPPLY")||q.block().startsWith("GRADE_"))continue;
                 if(!matches(w.getBlockAt(order.x()+q.dx(),order.y()+q.dy(),order.z()+q.dz()),q)){order=order.rewind(n);break;}
             }
             if(order.complete())agent.delivery=true;
         }
         construction.replace(s.id(),order);duty(p,order.status()+" "+order.progress()+"/"+order.total());
         if(order.complete()){realm.villages().reconcile(s.id());plugin.saveNow();}
+    }
+    private boolean requirementMatches(Block b,String key){
+        Material m=b.getType();String n=m.name();
+        return switch(key){
+            case "STORAGE"->m==Material.CHEST||m==Material.BARREL||m==Material.TRAPPED_CHEST;
+            case "STONE"->m==Material.COBBLESTONE||m==Material.STONE_BRICKS||m==Material.MOSSY_COBBLESTONE||m==Material.COBBLED_DEEPSLATE;
+            case "STRUCTURE"->n.endsWith("_PLANKS")||n.endsWith("_LOG")||m==Material.COBBLESTONE||m==Material.STONE_BRICKS||m==Material.COBBLED_DEEPSLATE||m==Material.BRICKS;
+            case "SOIL"->m==Material.DIRT||m==Material.GRASS_BLOCK||m==Material.SAND;
+            case "BED"->b.getBlockData() instanceof Bed bed&&bed.getPart()==Bed.Part.FOOT&&b.getRelative(bed.getFacing()).getBlockData() instanceof Bed head&&head.getPart()==Bed.Part.HEAD&&b.getRelative(BlockFace.DOWN).getType().isSolid()&&b.getRelative(BlockFace.UP).isPassable()&&roofAbove(b);
+            case "DOOR"->b.getBlockData() instanceof Door d&&d.getHalf()==Bisected.Half.BOTTOM&&b.getRelative(BlockFace.UP).getBlockData() instanceof Door top&&top.getHalf()==Bisected.Half.TOP;
+            case "WATER"->m==Material.WATER&&b.getBlockData() instanceof Levelled level&&level.getLevel()==0;
+            default->n.equals(key);
+        };
+    }
+    private boolean roofAbove(Block b){for(int i=2;i<=6;i++)if(b.getRelative(0,i,0).getType().isSolid())return true;return false;}
+    List<String> manualCheck(String id,Construction.Order q){
+        World w=world();if(w==null||!loaded(w,realm.villages().site(id)))return List.of("工地尚未加载");
+        var target=q.upgrade()?realm.villages().building(id,q.target()):null;
+        int rx=target==null?Construction.halfX(q.type(),q.style()):target.halfX(),rz=target==null?Construction.halfZ(q.type(),q.style()):target.halfZ();List<String> lines=new ArrayList<>();
+        for(var r:Construction.requirements(q.type(),q.tier())){
+            int count=0;for(int x=-rx;x<=rx;x++)for(int z=-rz;z<=rz;z++)for(int dy=(r.key().equals("SOIL")||r.key().equals("FARMLAND")||r.key().equals("WATER")?-3:0);dy<=10;dy++){
+                Block at=w.getBlockAt(q.x()+x,q.y()+dy,q.z()+z);if(requirementMatches(at,r.key())&&(!r.key().equals("BED")||villages.validBed(realm.villages().site(id),at)))count++;
+            }
+            lines.add((count>=r.count()?"✓ ":"缺 ")+r.label()+" "+Math.min(count,r.count())+"/"+r.count());
+        }return lines;
+    }
+    String confirmManual(Player p,String id,int orderId){
+        if(!local(p,id)||!manager(p,id))return notice(p,"没有管理权限",false);
+        var construction=realm.villages().construction();var q=construction.orders(id).stream().filter(o->o.id()==orderId&&o.manual()&&!o.complete()).findFirst().orElse(null);
+        if(q==null)return notice(p,"没有待验收自建任务",false);
+        List<String> check=manualCheck(id,q);if(check.stream().anyMatch(l->!l.startsWith("✓")))return notice(p,"验收未通过："+String.join("；",check),false);
+        World w=world();var target=q.upgrade()?realm.villages().building(id,q.target()):null;
+        int rx=target==null?Construction.halfX(q.type(),q.style()):target.halfX(),rz=target==null?Construction.halfZ(q.type(),q.style()):target.halfZ();
+        List<Construction.Placement> actual=new ArrayList<>();
+        actual.add(new Construction.Placement(-rx,0,-rz,"MANUAL_AREA",""));actual.add(new Construction.Placement(rx,0,rz,"MANUAL_AREA",""));
+        for(int x=-rx;x<=rx;x++)for(int z=-rz;z<=rz;z++)for(int dy=-3;dy<=10;dy++){
+            Block b=w.getBlockAt(q.x()+x,q.y()+dy,q.z()+z);if(requirementMatches(b,"STORAGE"))actual.add(new Construction.Placement(x,dy,z,b.getType().name(),""));
+            if(requirementMatches(b,"BED")&&villages.validBed(realm.villages().site(id),b))actual.add(new Construction.Placement(x,dy,z,"BED_FOOT",""));
+        }
+        construction.confirmManual(id,q,actual);realm.villages().reconcile(id);plugin.saveNow();return notice(p,"验收通过 · "+q.type().label+" Lv."+q.tier(),true);
+    }
+    String manualUpgrade(Player p,String id,String target){
+        var b=realm.villages().building(id,target);if(b==null||!local(p,id)||!manager(p,id)||b.id().startsWith("base_"))return notice(p,"该建筑不可自建升级",false);
+        if(realm.villages().construction().manualUpgrade(id,b)){plugin.saveNow();return notice(p,"自建升级已规划，请补齐所需方块并验收",true);}
+        return notice(p,"等级已满或已有升级任务",false);
     }
     boolean local(Player p,String id){Site s=realm.villages().site(id);return s!=null&&p.getWorld()==world()&&realm.villages().at(p.getLocation().getBlockX(),p.getLocation().getBlockZ())==s;}
     void upgrade(Player p,String id,String target){
@@ -696,19 +827,16 @@ final class ResidentService implements Listener {
         if(realm.villages().construction().upgrade(id,b)){plugin.saveNow();p.sendMessage("§a升级已加入村庄建造队列。");}else p.sendMessage("§c该建筑正在升级或队列已满。");
     }
     List<String> starterIssues(Player p,int x,int y,int z){
-        World w=p.getWorld();List<String> issues=new ArrayList<>();boolean flat=true,clear=true,permission=true;
-        if(y<=w.getMinHeight()||y+5>=w.getMaxHeight())return List.of("高度超出可建造范围");
-        for(int a=-2;a<=2;a++)for(int b=-3;b<=3;b++){
-            if(!natural(w.getBlockAt(x+a,y,z+b).getType()))flat=false;
-            if(!realm.canBuild(p.getUniqueId(),x+a,z+b))permission=false;
-            for(int h=1;h<=5;h++){Block block=w.getBlockAt(x+a,y+h,z+b);if(!block.isPassable()||block.isLiquid())clear=false;}
-        }
-        if(!flat)issues.add("地面不平整：需要5×7格自然地面");
-        if(!clear)issues.add("上方5格需无建筑、树干或积水");
-        if(!permission)issues.add("部分场地位于无权限城堡区");
-        return List.copyOf(issues);
+        World w=p.getWorld();List<String> issues=new ArrayList<>();
+        for(int a=-2;a<=2;a++)for(int b=-3;b<=3;b++)if(!realm.canBuild(p.getUniqueId(),x+a,z+b)){issues.add("部分场地位于无权限城堡区");a=3;break;}
+        Plot plot=survey(w,x,z,2,3);if(plot.grade()==null)issues.add(plot.error());return List.copyOf(issues);
     }
-    void starter(World w,Site s,int y){int x=s.x(),z=s.z();
+    Map<String,Integer> starterCost(World w,int x,int z){
+        Map<String,Integer> cost=new TreeMap<>(Construction.cost(Construction.starterPlan()));Plot plot=survey(w,x,z,2,3);
+        if(plot.grade()!=null)Construction.cost(plot.grade().work()).forEach((k,n)->cost.merge(k,n,Integer::sum));return cost;
+    }
+    void starter(World w,Site s,int ignored){int x=s.x(),z=s.z();Plot plot=survey(w,x,z,2,3);if(plot.grade()==null)return;int y=plot.grade().y();
+        gradeNow(w,x,z,plot.grade());
         for(var q:Construction.starterPlan())w.getBlockAt(x+q.dx(),y+q.dy(),z+q.dz()).setBlockData(data(q.block()),false);
         realm.villages().construction().starter(s.id(),x,y,z);ensureBase(w,s);realm.villages().reconcile(s.id());
     }

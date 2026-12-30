@@ -46,7 +46,17 @@ public final class CoreTests {
         Construction queue=new Construction();
         check(queue.enqueue(c,Construction.Type.COTTAGE,Construction.Style.STONE,100,70,100),"construction order");
         check(!queue.enqueue(c,Construction.Type.FARM,Construction.Style.THATCH,101,70,101),"reject overlapping plot");
-        var order=queue.current(c);check(Construction.cost(order.type(),order.style()).containsKey("DEEPSLATE_TILES"),"stone style material list");
+        for(var type:Construction.Type.values())for(var style:Construction.Style.values()){
+            var materials=Construction.cost(type,style);
+            check(!materials.containsKey("HAY_BLOCK")&&!materials.containsKey("DEEPSLATE_TILES")&&!materials.containsKey("SMITHING_TABLE"),"simple initial ingredients "+type);
+            if(type.farm())check(Workplaces.job(type)==Residents.Job.FARMER&&materials.getOrDefault("WATER_BUCKET",0)<=1,"farm job and irrigation "+type);
+        }
+        var grade=Construction.grade(List.of(new Construction.Column(0,0,65),new Construction.Column(1,0,68),new Construction.Column(2,0,66)),66,6);
+        check(grade!=null&&grade.y()>=65&&grade.y()<=68&&grade.work().stream().anyMatch(q->q.block().equals("GRADE_CUT")),"grade a non-flat plot");
+        check(Construction.grade(List.of(new Construction.Column(0,0,60),new Construction.Column(1,0,70)),65,6)==null,"reject extreme cliff");
+        check(queue.manual("manual",Construction.Type.COTTAGE,Construction.Style.THATCH,0,70,0)&&queue.current("manual")==null,"manual claim does not block AI queue");
+        var manual=queue.orders("manual").get(0);queue.confirmManual("manual",manual,List.of(new Construction.Placement(0,0,0,"MANUAL_AREA","")));check(queue.orders("manual").get(0).complete(),"manual confirmation");
+        var order=queue.current(c);check(Construction.cost(order.type(),order.style()).containsKey("COBBLESTONE"),"stone style material list");
         check(!Construction.cost(Construction.Type.COTTAGE,Construction.Style.TIMBER).equals(Construction.cost(Construction.Type.COTTAGE,Construction.Style.THATCH)),"distinct style requirements");
         queue.replace(c,order.step());Properties cp=new Properties();queue.save(cp);Construction cq=new Construction();cq.load(cp);check(cq.current(c).progress()==1&&cq.current(c).style()==Construction.Style.STONE,"construction persistence");
 
@@ -54,6 +64,7 @@ public final class CoreTests {
         VillageEconomy physicalModel=new VillageEconomy(g);int beforePhysical=physicalModel.village(c).population();physicalModel.physicalFood(c,0);physicalModel.advanceDay();
         check(physicalModel.village(c).population()==beforePhysical&&physicalModel.village(c).food()==0,"loaded village does not double-consume abstract food or kill residents");
         physicalModel.unload(c);physicalModel.advanceDay();check(physicalModel.village(c).food()>=0,"unloaded daily model resumes");
+        for(var site:g.settlements()){var v=ve.village(site.id());check(v.population()==v.beds()&&ve.posts(site.id()).size()==v.population(),"natural village population bed post equality "+site.id());check(site.name().contains("(")&&site.name().endsWith(")"),"bilingual location "+site.id());}
         var londonPlan=g.layout(c);
         int initialPop=ve.village(c).population(),initialFood=ve.village(c).food();
         check(initialPop==londonPlan.population()&&ve.village(c).capacity()==londonPlan.beds()&&ve.village(c).plots()==londonPlan.plots(),"initial economy uses physical buildings and fields");

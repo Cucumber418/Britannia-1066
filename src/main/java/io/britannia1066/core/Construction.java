@@ -5,11 +5,23 @@ import java.util.*;
 /** Original modest medieval structures; inventories are checked by the server before each block is placed. */
 public final class Construction {
     public enum Type{
-        COTTAGE("民居"), GRANARY("粮仓"), WORKSHOP("建造部门"), SMITHY("铁匠铺"), GUARDHOUSE("卫兵营地"), STOREHOUSE("仓库"), MARKET("市场"), FARM("农田"), WALL("东西城墙"), WALL_NS("南北城墙"), WOODCAMP("伐木营地"), MINE("矿井");
+        COTTAGE("民居"), GRANARY("粮仓"), WORKSHOP("建造部门"), SMITHY("铁匠铺"), GUARDHOUSE("卫兵营地"), STOREHOUSE("仓库"), MARKET("市场"), FARM("小麦农田"), WALL("东西城墙"), WALL_NS("南北城墙"), WOODCAMP("伐木营地"), MINE("矿井"), CARROT_FARM("胡萝卜农田"), POTATO_FARM("马铃薯农田"), BEET_FARM("甜菜农田"), PUMPKIN_FARM("南瓜农场"), MELON_FARM("西瓜农场"), CANE_FARM("甘蔗农场"), BERRY_FARM("甜浆果农场"), CASTLE("城堡");
         public final String label;Type(String label){this.label=label;}
+        public Crop crop(){return switch(this){case FARM->Crop.WHEAT;case CARROT_FARM->Crop.CARROT;case POTATO_FARM->Crop.POTATO;case BEET_FARM->Crop.BEET;case PUMPKIN_FARM->Crop.PUMPKIN;case MELON_FARM->Crop.MELON;case CANE_FARM->Crop.CANE;case BERRY_FARM->Crop.BERRY;default->null;};}
+        public boolean farm(){return crop()!=null;}
+        public boolean wall(){return this==WALL||this==WALL_NS;}
+    }
+    public enum Crop{
+        WHEAT("WHEAT_SEEDS","WHEAT","WHEAT"),CARROT("CARROT","CARROTS","CARROT"),POTATO("POTATO","POTATOES","POTATO"),BEET("BEETROOT_SEEDS","BEETROOTS","BEETROOT"),
+        PUMPKIN("PUMPKIN_SEEDS","PUMPKIN_STEM","PUMPKIN"),MELON("MELON_SEEDS","MELON_STEM","MELON_SLICE"),CANE("SUGAR_CANE","SUGAR_CANE","SUGAR_CANE"),BERRY("SWEET_BERRIES","SWEET_BERRY_BUSH","SWEET_BERRIES");
+        public final String seed,plant,output;Crop(String seed,String plant,String output){this.seed=seed;this.plant=plant;this.output=output;}
+        public boolean fruit(){return this==PUMPKIN||this==MELON;}
+        public boolean farmland(){return this!=CANE&&this!=BERRY;}
+        public boolean plantingCell(int dx,int dz){return this==CANE?Math.abs(dx)+Math.abs(dz)==1:this==BERRY?(dx%2==0&&dz%2==0):fruit()?Math.abs(dx)==1:!(dx==0&&dz==0);}
+
     }
     public enum Style{
-        THATCH("木骨茅草"), TIMBER("北部木构"), STONE("石砌板岩");
+        THATCH("橡木简屋"), TIMBER("北部木构"), STONE("粗石木顶");
         public final String label;Style(String label){this.label=label;}
     }
     public record Placement(int dx,int dy,int dz,String block,String cost){}
@@ -18,6 +30,7 @@ public final class Construction {
         public Order(int id,Type type,Style style,int x,int y,int z,int progress,String status){this(id,type,style,x,y,z,progress,status,"",1,List.of());}
         public Order{custom=List.copyOf(custom);}
         public boolean upgrade(){return !target.isEmpty();}
+        public boolean manual(){return status.startsWith("自建");}
         public List<Placement> plan(){return custom.isEmpty()?blueprint(type,style):custom;}
         public int total(){return plan().size();}
         public boolean complete(){return progress>=total();}
@@ -35,13 +48,13 @@ public final class Construction {
         public int capacity(){return beds+(type==Type.COTTAGE?level-1:0);}
         public String effect(){return switch(type){
             case COTTAGE->"床位 "+capacity()+" 张";
-            case FARM->"农民岗位 "+level+" · 粮食产出 +"+(level-1)*15+"%";
+            case FARM,CARROT_FARM,POTATO_FARM,BEET_FARM,PUMPKIN_FARM,MELON_FARM,CANE_FARM,BERRY_FARM->"农民岗位 "+level+" · 作物产出 +"+(level-1)*15+"%";
             case GRANARY->"粮食储存上限 +"+level*48;
             case WORKSHOP->"建造工岗位 "+level+" · 施工效率提升";
             case SMITHY->"矿石与工艺产出 +"+(level-1)*15+"%";
             case STOREHOUSE->"搬运工岗位 "+Math.max(1,level);
             case MARKET->"交易产出 +"+(level-1)*15+"%";
-            case GUARDHOUSE->"卫兵岗位 "+level+" · 攻击 +"+(level-1)+" 点";case WOODCAMP->"伐木工岗位 "+level;case MINE->"矿工岗位 "+level+" · 3×3 竖井";case WALL,WALL_NS->"墙体高度 "+(level+2)+" 格";
+            case GUARDHOUSE->"卫兵岗位 "+level+" · 攻击 +"+(level-1)+" 点";case WOODCAMP->"伐木工岗位 "+level;case MINE->"矿工岗位 "+level+" · 3×3 竖井";case WALL,WALL_NS->"墙体高度 "+(level+1)+" 格";case CASTLE->"领主府防御工事 · "+level+"级";
         };}
         private Placement local(int u,int dy,int v,String block,String cost){int dx=switch(rotation){case 0->u;case 1->-v;case 2->-u;default->v;},dz=switch(rotation){case 0->v;case 1->u;case 2->-v;default->-u;};return new Placement(dx,dy,dz,block,cost);}
         public List<Placement> upgradePlan(){
@@ -54,8 +67,8 @@ public final class Construction {
                 String facing=new String[]{"SOUTH","WEST","NORTH","EAST"}[rotation];
                 p.add(local(u,1,v,"BED_FOOT_"+facing,"WHITE_BED"));p.add(local(u,1,v+1,"BED_HEAD_"+facing,""));
             }
-            if(type==Type.WALL||type==Type.WALL_NS)for(int x=-4;x<=4;x+=2)p.add(new Placement(type==Type.WALL?x:0,level+3,type==Type.WALL_NS?x:0,"COBBLESTONE","COBBLESTONE"));
-            String material=switch(type){case FARM->"BONE_MEAL";case SMITHY->"IRON_INGOT";case MARKET->"LEATHER";case GUARDHOUSE->"IRON_INGOT";default->"OAK_PLANKS";};
+            if(type==Type.WALL||type==Type.WALL_NS)for(int x=-4;x<=4;x+=2)p.add(new Placement(type==Type.WALL?x:0,level+1,type==Type.WALL_NS?x:0,"COBBLESTONE","COBBLESTONE"));
+            String material=switch(type){case FARM,CARROT_FARM,POTATO_FARM,BEET_FARM,PUMPKIN_FARM,MELON_FARM,CANE_FARM,BERRY_FARM->"BONE_MEAL";case SMITHY->"IRON_INGOT";case MARKET->"LEATHER";case GUARDHOUSE->"IRON_INGOT";default->"OAK_PLANKS";};
             for(int i=0;i<8*level;i++)p.add(new Placement(0,0,0,"SUPPLY",material));
             for(int i=0;i<4*level;i++)p.add(new Placement(0,0,0,"SUPPLY","COBBLESTONE"));
             p.sort(Comparator.comparingInt(q->q.block().equals("SUPPLY")?0:1));return List.copyOf(p);
@@ -69,38 +82,61 @@ public final class Construction {
     private static void add(List<Placement> p,int x,int y,int z,String m){p.add(new Placement(x,y,z,m,m));}
     private static List<Placement> make(Type type){
         List<Placement> p=new ArrayList<>();
-        if(type==Type.WALL||type==Type.WALL_NS){
-            for(int x=-4;x<=4;x++)for(int y=0;y<=3;y++)add(p,type==Type.WALL?x:0,y,type==Type.WALL_NS?x:0,"COBBLESTONE");
-            return List.copyOf(p);
-        }
-        if(type==Type.FARM){
-            for(int x=-3;x<=3;x++)for(int z=-4;z<=4;z++){
-                if(x==0)p.add(new Placement(x,0,z,"WATER","WATER_BUCKET"));
-                else p.add(new Placement(x,0,z,"FARMLAND","DIRT"));
+        if(type==Type.CASTLE){
+            for(int x=-5;x<=5;x++)for(int z=-5;z<=5;z++)if(Math.abs(x)==5||Math.abs(z)==5){
+                for(int y=0;y<=3;y++){if(z==5&&Math.abs(x)<=1&&y<2)continue;add(p,x,y,z,"COBBLESTONE");}
+                if((x+z)%2==0)add(p,x,4,z,"COBBLESTONE");
             }
-            for(int x=-3;x<=3;x++)for(int z=-4;z<=4;z++)if(x!=0)p.add(new Placement(x,1,z,"WHEAT","WHEAT_SEEDS"));
-            add(p,0,1,5,"CHEST");
+            for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)add(p,x,0,z,"OAK_PLANKS");
+            add(p,0,1,0,"CHEST");return List.copyOf(p);
+        }
+        if(type.wall()){
+            for(int x=-4;x<=4;x++)for(int y=0;y<=1;y++)add(p,type==Type.WALL?x:0,y,type==Type.WALL_NS?x:0,"COBBLESTONE");
             return List.copyOf(p);
         }
-        for(int x=-3;x<=3;x++)for(int z=-4;z<=4;z++)add(p,x,0,z,"COBBLESTONE");
-        for(int y=1;y<=3;y++)for(int x=-3;x<=3;x++)for(int z=-4;z<=4;z++){
-            if(Math.abs(x)!=3&&Math.abs(z)!=4)continue;
-            if(x==0&&z==4&&y<=2){p.add(new Placement(x,y,z,y==1?"DOOR_BOTTOM":"DOOR_TOP",y==1?"OAK_DOOR":""));continue;}
-            if(y==2&&(Math.abs(x)==3&&z==0||Math.abs(z)==4&&Math.abs(x)==2))continue;
-            add(p,x,y,z,Math.abs(x)==3&&Math.abs(z)==4?"OAK_LOG":type==Type.SMITHY||type==Type.GUARDHOUSE?"COBBLESTONE":"OAK_PLANKS");
+        if(type.farm()){
+            Crop crop=type.crop();
+            // A single source irrigates the entire compact 5×5 field.
+            if(crop!=Crop.BERRY)p.add(new Placement(0,0,0,"WATER","WATER_BUCKET"));
+            for(int x=-2;x<=2;x++)for(int z=-2;z<=2;z++){
+                if(x==0&&z==0&&crop!=Crop.BERRY)continue;
+                if(crop.farmland()&&crop.plantingCell(x,z))p.add(new Placement(x,0,z,"FARMLAND","DIRT"));
+                else add(p,x,0,z,"DIRT");
+            }
+            add(p,0,0,3,"DIRT");add(p,0,1,3,"CHEST");
+            return List.copyOf(p); // Seed is supplied to the farm chest and planted by the farmer.
         }
-        for(int x=-4;x<=4;x++)for(int z=-5;z<=5;z++)add(p,x,4+Math.max(0,4-Math.abs(z))/2,z,"HAY_BLOCK");
-        if(type==Type.COTTAGE)for(int x:new int[]{-1,1}){
-            p.add(new Placement(x,1,0,"BED_FOOT","WHITE_BED"));p.add(new Placement(x,1,1,"BED_HEAD",""));
-        }else switch(type){
-            case GRANARY,STOREHOUSE -> {add(p,-2,1,-2,"BARREL");add(p,2,1,-2,"CHEST");}
-            case WORKSHOP -> {add(p,-2,1,-2,"CRAFTING_TABLE");add(p,2,1,-2,"CHEST");}
-            case SMITHY -> {add(p,-2,1,-2,"SMITHING_TABLE");add(p,2,1,-2,"FURNACE");}
-            case GUARDHOUSE -> {add(p,-2,1,-2,"CHEST");add(p,2,1,-2,"FLETCHING_TABLE");}
-            case WOODCAMP -> {add(p,-2,1,-2,"CHEST");add(p,2,1,-2,"CRAFTING_TABLE");}
-            case MINE -> {add(p,-2,1,-2,"CHEST");add(p,2,1,-2,"CRAFTING_TABLE");}
-            case MARKET -> {add(p,-2,1,-2,"BARREL");add(p,2,1,-2,"CARTOGRAPHY_TABLE");}
-            default -> {}
+        if(type==Type.COTTAGE){
+            for(int x=-2;x<=2;x++)for(int z=-3;z<=3;z++)add(p,x,0,z,"OAK_PLANKS");
+            for(int y=1;y<=2;y++)for(int x=-2;x<=2;x++)for(int z=-3;z<=3;z++){
+                if(Math.abs(x)!=2&&Math.abs(z)!=3)continue;
+                if(x==0&&z==3){p.add(new Placement(x,y,z,y==1?"DOOR_BOTTOM":"DOOR_TOP",y==1?"OAK_DOOR":""));continue;}
+                if(y==2&&Math.abs(x)==2&&z==0)continue;
+                add(p,x,y,z,"OAK_PLANKS");
+            }
+            for(int x=-2;x<=2;x++)for(int z=-3;z<=3;z++)add(p,x,3,z,"OAK_PLANKS");
+            for(int x:new int[]{-1,1}){
+                p.add(new Placement(x,1,0,"BED_FOOT","WHITE_BED"));p.add(new Placement(x,1,1,"BED_HEAD",""));
+            }
+            return List.copyOf(p);
+        }
+        // Open-sided medieval utility sheds: a small pad, four posts and a canopy.
+        // Mine central 3×3 remains natural ground for future shaft excavation.
+        int rx=type==Type.MINE?2:1,rz=type==Type.MINE?2:1;
+        for(int x=-rx;x<=rx;x++)for(int z=-rz;z<=rz;z++){
+            if(type==Type.MINE&&Math.abs(x)<=1&&Math.abs(z)<=1)continue;
+            add(p,x,0,z,type==Type.MINE?"COBBLESTONE":"OAK_PLANKS");
+        }
+        for(int x:new int[]{-rx,rx})for(int z:new int[]{-rz,rz})for(int y=1;y<=2;y++)add(p,x,y,z,"OAK_PLANKS");
+        for(int x=-rx;x<=rx;x++)for(int z=-rz;z<=rz;z++){
+            if(type==Type.MINE&&Math.abs(x)<=1&&Math.abs(z)<=1)continue;
+            add(p,x,3,z,"OAK_PLANKS");
+        }
+        add(p,type==Type.MINE?2:0,1,0,"CHEST");
+        switch(type){
+            case WORKSHOP,WOODCAMP->add(p,0,1,-1,"CRAFTING_TABLE");
+            case SMITHY->add(p,0,1,-1,"FURNACE");
+            default->{}
         }
         return List.copyOf(p);
     }
@@ -109,25 +145,31 @@ public final class Construction {
     static{for(Type t:Type.values())for(Style s:Style.values()){
         List<Placement> result=new ArrayList<>();for(Placement p:PLANS.get(t)){
             String m=p.block(),cost=p.cost();
-            if(s==Style.TIMBER){if(m.equals("OAK_LOG"))m="SPRUCE_LOG";else if(m.equals("OAK_PLANKS")||m.equals("HAY_BLOCK"))m="SPRUCE_PLANKS";}
-            if(s==Style.STONE){if(m.equals("OAK_PLANKS")||m.equals("OAK_LOG"))m="STONE_BRICKS";else if(m.equals("HAY_BLOCK"))m="DEEPSLATE_TILES";}
+            if(s==Style.TIMBER&&m.equals("OAK_PLANKS"))m="SPRUCE_PLANKS";
+            if(s==Style.STONE&&m.equals("OAK_PLANKS")&&p.dy()<3)m="COBBLESTONE";
             if(!m.equals(p.block())&&cost.equals(p.block()))cost=m;
-            int roofY=p.dy();
-            if(p.block().equals("HAY_BLOCK")&&t!=Type.FARM){
-                if(s==Style.TIMBER)roofY=4+Math.max(0,4-Math.abs(p.dz()));
-                else if(s==Style.STONE)roofY=4+Math.max(0,4-Math.abs(p.dz()))/3;
-            }
-            result.add(new Placement(p.dx(),roofY,p.dz(),m,cost));
-        }
-        if(t!=Type.FARM&&t!=Type.WALL&&t!=Type.WALL_NS){
-            String gable=s==Style.STONE?"STONE_BRICKS":s==Style.TIMBER?"SPRUCE_PLANKS":"OAK_PLANKS";
-            for(int x:new int[]{-3,3})for(int z=-4;z<=4;z++){
-                int top=4+Math.max(0,4-Math.abs(z))/(s==Style.TIMBER?1:s==Style.STONE?3:2);
-                for(int y=4;y<top;y++)result.add(new Placement(x,y,z,gable,gable));
-            }
+            result.add(new Placement(p.dx(),p.dy(),p.dz(),m,cost));
         }
         STYLES.put(t.name()+s.name(),List.copyOf(result));
     }}
+    /** Grade only the claimed plot, using a median height. Each excavated cell and fill cell is an explicit job. */
+    public record Column(int dx,int dz,int height){}
+    public record Grade(int y,List<Placement> work){}
+    public static Grade grade(List<Column> columns,int preferred,int maxRelief){
+        if(columns.isEmpty())return null;
+        int[] h=columns.stream().mapToInt(Column::height).sorted().toArray();
+        if(h[h.length-1]-h[0]>maxRelief)return null;
+        int median=h[h.length/2],lo=Math.max(h[0],h[h.length-1]-3),hi=Math.min(h[h.length-1],h[0]+3);
+        if(lo>hi)return null;
+        int y=Math.max(lo,Math.min(hi,(median+Math.max(lo,Math.min(hi,preferred)))/2));
+        List<Placement> cuts=new ArrayList<>(),fill=new ArrayList<>();
+        for(Column c:columns){
+            for(int yy=c.height();yy>y;yy--)cuts.add(new Placement(c.dx(),yy-y,c.dz(),"GRADE_CUT",""));
+            for(int yy=c.height()+1;yy<=y;yy++)fill.add(new Placement(c.dx(),yy-y,c.dz(),"GRADE_FILL","DIRT"));
+        }
+        cuts.sort(Comparator.comparingInt(Placement::dy).reversed());fill.sort(Comparator.comparingInt(Placement::dy));
+        cuts.addAll(fill);return new Grade(y,List.copyOf(cuts));
+    }
     public static List<Placement> blueprint(Type t,Style s){return STYLES.get(t.name()+s.name());}
     public static int halfX(Type t,Style s){return blueprint(t,s).stream().mapToInt(p->Math.abs(p.dx())).max().orElse(0);}
     public static int halfZ(Type t,Style s){return blueprint(t,s).stream().mapToInt(p->Math.abs(p.dz())).max().orElse(0);}
@@ -136,12 +178,42 @@ public final class Construction {
         Map<String,Integer> out=new TreeMap<>();for(Placement p:blueprint(t,s))if(!p.cost().isEmpty())out.merge(p.cost(),1,Integer::sum);return out;
     }
     public List<Order> orders(String c){return List.copyOf(queues.getOrDefault(c,List.of()));}
-    public Order current(String c){return orders(c).stream().filter(o->!o.complete()).findFirst().orElse(null);}
+    public Order current(String c){return orders(c).stream().filter(o->!o.complete()&&!o.manual()).findFirst().orElse(null);}
     public boolean enqueue(String c,Type t,int x,int y,int z){return enqueue(c,t,Style.THATCH,x,y,z);}
     public boolean enqueue(String c,Type t,Style style,int x,int y,int z){
+        return enqueue(c,t,style,x,y,z,List.of());
+    }
+    public boolean enqueue(String c,Type t,Style style,int x,int y,int z,List<Placement> plan){
         List<Order> list=queues.computeIfAbsent(c,k->new ArrayList<>());
         if(list.stream().filter(o->!o.complete()).count()>=5||list.stream().anyMatch(o->!o.upgrade()&&Math.abs(o.x()-x)<=halfX(t,style)+halfX(o.type(),o.style())&&Math.abs(o.z()-z)<=halfZ(t,style)+halfZ(o.type(),o.style())))return false;
-        if(list.size()>=64)return false;list.add(new Order(nextId++,t,style,x,y,z,0,"等待工匠"));return true;
+        if(list.size()>=64)return false;list.add(new Order(nextId++,t,style,x,y,z,0,"等待建造工","",1,plan));return true;
+    }
+    public boolean manual(String c,Type t,Style style,int x,int y,int z){
+        if(!enqueue(c,t,style,x,y,z))return false;
+        List<Order> list=queues.get(c);Order last=list.get(list.size()-1);replace(c,last.status("自建 · 等待验收"));return true;
+    }
+    public boolean manualUpgrade(String c,Building b){
+        if(!upgrade(c,b))return false;Order q=pending(c,b.id());replace(c,q.status("自建升级 · 等待验收"));return true;
+    }
+    public void confirmManual(String c,Order q,List<Placement> actual){
+        if(!q.manual()||q.complete())return;
+        List<Placement> plan=actual.isEmpty()?q.plan():actual;
+        replace(c,new Order(q.id(),q.type(),q.style(),q.x(),q.y(),q.z(),plan.size(),"自建已完工",q.target(),q.tier(),plan));
+    }
+    public record Requirement(String key,String label,int count){}
+    public static List<Requirement> requirements(Type type,int level){
+        List<Requirement> r=new ArrayList<>();int l=Math.max(1,Math.min(3,level));
+        if(type.farm()){
+            Crop c=type.crop();r.add(new Requirement("STORAGE","箱子或木桶",1));if(c!=Crop.BERRY)r.add(new Requirement("WATER","水源",1));
+            r.add(new Requirement(c.farmland()?"FARMLAND":"SOIL",c.farmland()?"耕地":"种植土壤",4+4*l));return List.copyOf(r);
+        }
+        if(type.wall()||type==Type.CASTLE){r.add(new Requirement("STONE","石质建筑方块",(type==Type.CASTLE?60:12)*l));if(type==Type.CASTLE)r.add(new Requirement("STORAGE","箱子或木桶",1));return List.copyOf(r);}
+        r.add(new Requirement("STRUCTURE","木板或石质建材",8*l));
+        if(type==Type.COTTAGE){r.add(new Requirement("BED","有效床位",l+1));r.add(new Requirement("DOOR","门",1));}
+        else {r.add(new Requirement("STORAGE","箱子或木桶",type==Type.STOREHOUSE||type==Type.GRANARY?l:1));
+            if(type==Type.WORKSHOP||type==Type.WOODCAMP)r.add(new Requirement("CRAFTING_TABLE","工作台",1));
+            if(type==Type.SMITHY)r.add(new Requirement("FURNACE","熔炉",1));}
+        return List.copyOf(r);
     }
     public int level(String c,String building){return orders(c).stream().filter(o->o.complete()&&o.upgrade()&&o.target().equals(building)).mapToInt(Order::tier).max().orElse(1);}
     public Order pending(String c,String building){return orders(c).stream().filter(o->!o.complete()&&o.target().equals(building)).findFirst().orElse(null);}

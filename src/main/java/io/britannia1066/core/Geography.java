@@ -104,7 +104,7 @@ public final class Geography {
         county("c_kerry","凯里","d_munster","ireland",52.26,-9.7);
         for (County c : counties) {
             if (!c.land.equals(landAt(c.x(),c.z()))) throw new IllegalStateException("County seed is offshore: "+c.id);
-            addSettlement(new Settlement(c.id(),c.id(),title(c.id()).name().replace("伯爵领","")+"聚落",c.x(),c.z(),true));
+            addSettlement(new Settlement(c.id(),c.id(),title(c.id()).name().replace("伯爵领","")+"领主府 ("+englishSeat(c.id())+")",c.x(),c.z(),true));
         }
         for(County c:counties){
             int number=5+Math.floorMod(Terrain.hash(c.x(),71,c.z()),3);
@@ -117,11 +117,68 @@ public final class Geography {
                     if(Terrain.naturalHeight(this,x,z)>140)continue;
                     if(settlements.stream().anyMatch(t->Math.abs(t.x()-x)<120&&Math.abs(t.z()-z)<120))continue;
                     String base=title(c.id()).name().replace("伯爵领","");
-                    addSettlement(new Settlement("v_"+c.id().substring(2)+"_"+(n+1),c.id(),base+new String[]{"田庄","小丘村","溪畔村","柳木庄","牧场","橡林村","石溪村"}[n],x,z,false));break;
+                    addSettlement(new Settlement("v_"+c.id().substring(2)+"_"+(n+1),c.id(),localName(c.id(),n),x,z,false));break;
                 }
             }
         }
         for(Settlement site:settlements)layouts.put(site.id(),SettlementLayout.plan(this,site));
+    }
+    // Local-name pools are drawn from regional toponyms; compressed-map placement is approximate.
+    private static String englishSeat(String id){return switch(id){
+        case "c_wessex"->"Winchester";case "c_northumberland"->"Northumberland";case "c_highlands"->"Highlands";case "c_man"->"Man";default->{String q=id.substring(2);yield q.substring(0,1).toUpperCase(Locale.ROOT)+q.substring(1);}
+    };}
+    private static String localName(String county,int n){
+        String pool=switch(county){
+            case "c_london"->"威斯敏斯特|Westminster;哈克尼|Hackney;伊斯灵顿|Islington";
+            case "c_kent"->"坎特伯雷|Canterbury;费弗舍姆|Faversham;桑威奇|Sandwich";
+            case "c_sussex"->"刘易斯|Lewes;奇切斯特|Chichester;佩特沃斯|Petworth";
+            case "c_wessex"->"罗姆西|Romsey;奥尔顿|Alton;安多弗|Andover";
+            case "c_devon"->"托特尼斯|Totnes;蒂弗顿|Tiverton;锡德茅斯|Sidmouth";
+            case "c_cornwall"->"博德明|Bodmin;洛斯特威西尔|Lostwithiel;法尔茅斯|Falmouth";
+            case "c_gloucester"->"图克斯伯里|Tewkesbury;斯特劳德|Stroud;温奇科姆|Winchcombe";
+            case "c_oxford"->"阿宾登|Abingdon;伍德斯托克|Woodstock;威特尼|Witney";
+            case "c_warwick"->"凯尼尔沃思|Kenilworth;斯特拉特福|Stratford;阿瑟斯通|Atherstone";
+            case "c_shrewsbury"->"奥斯沃斯特里|Oswestry;拉德洛|Ludlow;布里奇诺斯|Bridgnorth";
+            case "c_chester"->"弗罗德舍姆|Frodsham;塔彭利|Tarporley;南特威奇|Nantwich";
+            case "c_lincoln"->"斯坦福|Stamford;霍恩卡斯尔|Horncastle;斯利福德|Sleaford";
+            case "c_norfolk"->"怀蒙德姆|Wymondham;艾尔舍姆|Aylsham;迪勒姆|Dereham";
+            case "c_suffolk"->"贝里圣埃德蒙兹|Bury St Edmunds;萨德伯里|Sudbury;伍德布里奇|Woodbridge";
+            case "c_york"->"塞尔比|Selby;里彭|Ripon;皮克林|Pickering";
+            case "c_durham"->"切斯特勒街|Chester-le-Street;毕晓普奥克兰|Bishop Auckland;塞奇菲尔德|Sedgefield";
+            case "c_northumberland"->"阿尼克|Alnwick;赫克瑟姆|Hexham;莫珀斯|Morpeth";
+            case "c_cumberland"->"彭里斯|Penrith;布兰普顿|Brampton;凯西克|Keswick";
+            case "c_berwick"->"邓斯|Duns;科尔德斯特里姆|Coldstream;艾茅斯|Eyemouth";
+            case "c_edinburgh"->"达尔基斯|Dalkeith;林利斯戈|Linlithgow;马瑟尔堡|Musselburgh";
+            case "c_galloway"->"柯库布里|Kirkcudbright;惠特霍恩|Whithorn;威格敦|Wigtown";
+            case "c_perth"->"邓凯尔德|Dunkeld;斯昆|Scone;克里夫|Crieff";
+            case "c_aberdeen"->"因弗鲁里|Inverurie;班科里|Banchory;埃隆|Ellon";
+            case "c_moray"->"埃尔金|Elgin;福里斯|Forres;法赫伯斯|Fochabers";
+            case "c_highlands"->"因弗内斯|Inverness;丁沃尔|Dingwall;比尤利|Beauly";
+            case "c_caithness"->"瑟索|Thurso;威克|Wick;利布斯特|Lybster";
+            case "c_hebrides"->"斯托诺韦|Stornoway;塔伯特|Tarbert;巴拉瓦斯|Barvas";
+            case "c_orkney"->"柯克沃尔|Kirkwall;斯特罗姆内斯|Stromness;费恩斯敦|Finstown";
+            case "c_man"->"皮尔|Peel;拉姆齐|Ramsey;拉克西|Laxey";
+            case "c_gwynedd"->"班戈|Bangor;康威|Conwy;兰贝里斯|Llanberis";
+            case "c_powys"->"韦尔什浦|Welshpool;马汉莱斯|Machynlleth;兰德林多德|Llandrindod";
+            case "c_dyfed"->"卡迪根|Cardigan;卡马森|Carmarthen;滕比|Tenby";
+            case "c_gwent"->"阿伯加文尼|Abergavenny;凯尔利昂|Caerleon;蒙茅斯|Monmouth";
+            case "c_antrim"->"巴利米纳|Ballymena;拉恩|Larne;兰德尔斯敦|Randalstown";
+            case "c_donegal"->"拉福|Raphoe;巴利香农|Ballyshannon;基利贝格斯|Killybegs";
+            case "c_armagh"->"基迪|Keady;坦德拉吉|Tandragee;马克特希尔|Markethill";
+            case "c_mayo"->"韦斯特波特|Westport;卡斯尔巴|Castlebar;巴利纳|Ballina";
+            case "c_galway"->"图阿姆|Tuam;阿森赖|Athenry;洛里亚|Loughrea";
+            case "c_roscommon"->"博伊尔|Boyle;斯特罗克斯敦|Strokestown;埃尔芬|Elphin";
+            case "c_dublin"->"索兹|Swords;马拉海德|Malahide;拉斯法纳姆|Rathfarnham";
+            case "c_meath"->"特里姆|Trim;纳文|Navan;凯尔斯|Kells";
+            case "c_kildare"->"内斯|Naas;阿赛|Athy;基尔科克|Kilcock";
+            case "c_wexford"->"恩尼斯科西|Enniscorthy;戈里|Gorey;纽罗斯|New Ross";
+            case "c_limerick"->"阿迪尔|Adare;基尔马洛克|Kilmallock;阿斯基顿|Askeaton";
+            case "c_cork"->"金塞尔|Kinsale;班登|Bandon;马洛|Mallow";
+            case "c_kerry"->"基拉尼|Killarney;特拉利|Tralee;丁格尔|Dingle";
+            default->englishSeat(county)+"|"+englishSeat(county);
+        };
+        String[] names=pool.split(";"),pair=names[n%names.length].split("\\|");int variant=n/names.length;
+        return switch(variant){case 0->pair[0]+" ("+pair[1]+")";case 1->"上"+pair[0]+" (Upper "+pair[1]+")";default->pair[0]+"溪村 ("+pair[1]+" Brook)";};
     }
     private boolean dryCenter(int x,int z,int radius){
         int lo=300,hi=0;

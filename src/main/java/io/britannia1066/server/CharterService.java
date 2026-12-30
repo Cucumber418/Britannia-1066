@@ -36,13 +36,13 @@ final class CharterService implements Listener {
     Assessment assess(Player p){
         UUID id=p.getUniqueId();var q=realm.profile(id);boolean free=realm.freeCharter(id);Location l=p.getLocation();int x=l.getBlockX(),y=l.getBlockY()-1,z=l.getBlockZ();
         List<String> issues=new ArrayList<>();List<Cost> costs=new ArrayList<>();
-        boolean world=p.getWorld().getName().equals(plugin.getConfig().getString("world","britannia_workforce"));var site=world?realm.villages().at(x,z):null;
+        boolean world=p.getWorld().getName().equals(plugin.getConfig().getString("world","britannia_builders"));var site=world?realm.villages().at(x,z):null;
         if(!world)issues.add("须位于不列颠玩法世界");
         if(q==null||q.origin().isBlank())issues.add("尚未选择出生地");
         if(!available(p))issues.add("缺少本人拓殖特许令");
         if(!realm.canOwnVillage(id))issues.add("冒险者最多拥有2个村庄");
         if(site!=null){
-            if(site.primary())issues.add("县城不能用特许令接管");
+            if(site.primary())issues.add("领主府不能用特许令接管");
             if(!site.owner().equals("npc"))issues.add("该村已由玩家拥有");
             costs.add(new Cost("GOLD_NUGGET","金币",q==null?0:q.coins(),free?0:100));
             costs.add(new Cost("EXPERIENCE_BOTTLE","威望（门槛）",q==null?0:q.prestige(),free?0:50));
@@ -54,7 +54,7 @@ final class CharterService implements Listener {
             if(realm.villages().sites().stream().anyMatch(v->Math.abs(v.x()-x)<150&&Math.abs(v.z()-z)<150))issues.add("距已有聚落不足150格");
             issues.addAll(plugin.residents().starterIssues(p,x,y,z));
         }
-        Map<String,Integer> required=new TreeMap<>(Construction.cost(Construction.starterPlan()));required.put("WHEAT",32);
+        Map<String,Integer> required=new TreeMap<>(plugin.residents().starterCost(p.getWorld(),x,z));required.put("WHEAT",32);
         required.forEach((k,n)->costs.add(new Cost(k,"",count(p.getInventory(),Material.valueOf(k)),free?0:n)));
         return new Assessment("found","found|"+x+"|"+y+"|"+z,"当前位置 "+x+", "+z,free,List.copyOf(costs),List.copyOf(issues));
     }
@@ -70,7 +70,7 @@ final class CharterService implements Listener {
         Location l=p.getLocation();var site=realm.villages().found(id,name,l.getBlockX(),l.getBlockZ());if(site==null){plugin.ui().charter(p);return;}
         for(Cost c:a.costs)if(c.need>0)take(p.getInventory(),Material.valueOf(c.material),c.need);
         plugin.residents().starter(p.getWorld(),site,l.getBlockY()-1);realm.spendCharter(id);sync(p);plugin.saveNow();plugin.residents().sync();
-        p.sendMessage("§a已建立 "+site.name()+"（3名居民、初始岗位、住宅、0级仓库）。");plugin.ui().plan(p,site.id());
+        p.sendMessage("§a已建立 "+site.name()+"（3名居民、初始岗位、住宅、初始仓库）。");plugin.ui().plan(p,site.id());
     }
     @EventHandler public void death(PlayerDeathEvent e){e.getDrops().removeIf(this::charter);}
     @EventHandler public void respawn(PlayerRespawnEvent e){Bukkit.getScheduler().runTask(plugin,()->sync(e.getPlayer()));}
