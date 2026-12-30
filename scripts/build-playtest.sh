@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-PLUGIN="${1:-target/britannia1066-0.5.0.jar}"
+PLUGIN="${1:-target/britannia1066-0.6.0.jar}"
 OUT="${2:-build/playtest}"
 if [[ ! -f "$PLUGIN" ]]; then echo "Build Maven package first: $PLUGIN";exit 1;fi
 mkdir -p "$OUT/plugins" "$OUT/docs" build/launcher-classes
@@ -17,7 +17,7 @@ with zipfile.ZipFile(out/'launcher.jar','w',zipfile.ZIP_DEFLATED) as z:
         z.write(p,p.relative_to('build/launcher-classes'))
 PY
 cp playtest/{Launcher.java,server.properties,bukkit.yml,eula.txt,start-windows.bat,start-mac.command,start-linux.sh,README.txt} "$OUT/"
-cp "$PLUGIN" "$OUT/plugins/britannia1066-0.5.0.jar"
-cp docs/map-preview.png "$OUT/docs/"
+cp "$PLUGIN" "$OUT/plugins/britannia1066-0.6.0.jar"
+cp src/main/resources/atlas/terrain.png "$OUT/docs/map-preview.png"
 chmod +x "$OUT/start-mac.command" "$OUT/start-linux.sh"
 (cd "$OUT" && java -jar launcher.jar --self-test && java -jar launcher.jar --check)

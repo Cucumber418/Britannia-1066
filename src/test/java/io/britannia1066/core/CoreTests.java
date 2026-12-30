@@ -17,7 +17,7 @@ public final class CoreTests {
         for(var site:g.settlements())check(g.countyAt(site.x(),site.z()).id().equals(site.county())&&g.settlementAt(site.x(),site.z()).id().equals(site.id()),"village geographical ownership "+site.id());
         int lakes=0;for(var lake:Terrain.LAKES)if(Terrain.lake(g,lake.x(),lake.z())!=null){lakes++;check(g.elevation(lake.x(),lake.z())<lake.surface(),"lake basin below level");}
         check(lakes>=4,"real lake basins");
-        Set<Ecology.Zone> zones=EnumSet.noneOf(Ecology.Zone.class);for(int x=-5500;x<2500;x+=120)for(int z=-6700;z<2500;z+=120)zones.add(Ecology.zone(g,x,z,g.elevation(x,z)));
+        Set<Ecology.Zone> zones=EnumSet.noneOf(Ecology.Zone.class);for(int x=-3300;x<3100;x+=100)for(int z=-4700;z<4200;z+=100)zones.add(Ecology.zone(g,x,z,g.elevation(x,z)));
         check(zones.size()>=9&&zones.contains(Ecology.Zone.FOREST)&&zones.contains(Ecology.Zone.OCEAN),"diverse biomes");
         Residents residents=new Residents();var person=residents.person(c,0,12);int aptitude=person.aptitude(Residents.Job.FARMER);
         check(!person.name().isBlank()&&aptitude>=35&&aptitude<=100,"stable name and aptitude");
@@ -63,11 +63,23 @@ public final class CoreTests {
         check(!r.withdraw(a,c,1).ok(),"adventurer cannot withdraw");
 
         int minHill=300,maxHill=0;
-        for(int sx=-1500;sx<=-600;sx+=60)for(int sz=-5400;sz<=-4100;sz+=60){
+        for(double lon=-6.5;lon<=-3.0;lon+=.07)for(double lat=56.2;lat<=58.0;lat+=.07){
+            int sx=ReliefGrid.x(lon),sz=ReliefGrid.z(lat);
             if(g.landAt(sx,sz)!=null){int height=g.elevation(sx,sz);minHill=Math.min(minHill,height);maxHill=Math.max(maxHill,height);}
         }
-        check(maxHill-minHill>45,"highlands have significant relief");
-        check(maxHill>130,"mountains above lowlands");
+        check(maxHill-minHill>65,"real highlands have significant relief");
+        check(maxHill>140,"mountains above lowlands");
+        check(g.landAt(ReliefGrid.x(-.13),ReliefGrid.z(51.50)).equals("britain"),"London geographic position");
+        check(g.landAt(ReliefGrid.x(-6.26),ReliefGrid.z(53.35)).equals("ireland"),"Dublin geographic position");
+        check(g.landAt(ReliefGrid.x(1.85),ReliefGrid.z(50.96))==null,"continental Europe excluded");
+        check(g.landAt(ReliefGrid.x(-7.0),ReliefGrid.z(56.0))==null,"Atlantic is sea");
+        Random sample=new Random(1066);int maxStep=0,steep=0;
+        for(int i=0;i<100000;i++){
+            int xx=sample.nextInt(10000)-5000,zz=sample.nextInt(10000)-5000,h=g.elevation(xx,zz);
+            int step=Math.max(Math.abs(h-g.elevation(xx+1,zz)),Math.abs(h-g.elevation(xx,zz+1)));maxStep=Math.max(maxStep,step);if(step>3)steep++;
+        }
+        System.out.println("Terrain gradient sample: worst "+maxStep+" blocks; >3 blocks: "+steep);
+        check(maxStep<=5&&steep<40,"no isolated vertical terrain walls");
         check(Terrain.settlement(g,g.county(c).x(),g.county(c).z())!=null,"settlement plan");
         int cave=0,stone=0;Set<Terrain.Ore> ores=new HashSet<>();
         for(int sx=0;sx<100;sx+=2)for(int sz=0;sz<100;sz+=2)for(int sy=-55;sy<60;sy+=2){

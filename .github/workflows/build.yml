@@ -22,17 +22,17 @@ jobs:
       - run: mvn -B package
       - uses: actions/upload-artifact@v4
         with:
-          name: Britannia1066-0.5.0
-          path: target/britannia1066-0.5.0.jar
+          name: Britannia1066-0.6.0
+          path: target/britannia1066-0.6.0.jar
       - name: Build local playtest pack
         run: |
           bash scripts/build-playtest.sh
           cd build/playtest
-          zip -qr ../Britannia1066-Local-Playtest-v0.5.0.zip .
+          zip -qr ../Britannia1066-Local-Playtest-v0.6.0.zip .
       - uses: actions/upload-artifact@v4
         with:
-          name: Britannia1066-Local-Playtest-v0.5.0
-          path: build/Britannia1066-Local-Playtest-v0.5.0.zip
+          name: Britannia1066-Local-Playtest-v0.6.0
+          path: build/Britannia1066-Local-Playtest-v0.6.0.zip
       - name: Check official Paper download (no server start)
         working-directory: build/playtest
         run: java -jar launcher.jar --download-only
@@ -53,9 +53,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.12.1'
-      - name: Build optional Fabric atlas client
+      - name: Build mandatory unified Fabric client
         run: gradle -p client --no-daemon build
       - uses: actions/upload-artifact@v4
         with:
-          name: Britannia1066-Atlas-Client-v0.5.0
-          path: client/build/libs/britannia-atlas-client-0.5.0.jar
+          name: Britannia1066-Client-v0.6.0
+          path: client/build/libs/britannia1066-client-0.6.0.jar

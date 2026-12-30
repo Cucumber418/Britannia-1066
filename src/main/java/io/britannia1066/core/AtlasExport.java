@@ -11,7 +11,7 @@ public final class AtlasExport {
     public static final int SIZE=1536,SPAN=10000,X0=Atlas.CENTER_X-SPAN/2,Z0=Atlas.CENTER_Z-SPAN/2;
     private static int color(Ecology.Zone zone,int h){
         return switch(zone){
-            case OCEAN,DEEP_OCEAN -> rgb(47+Math.max(0,h-35),79+Math.max(0,h-35),105+Math.max(0,h-35));
+            case OCEAN,DEEP_OCEAN -> rgb(40+Math.max(0,h-38)/2,63+Math.max(0,h-38)/2,88+Math.max(0,h-38)/2);
             case COAST -> 0xcbb68a;case RIVER,LAKE->0x497a90;case PLAINS->0x87a267;case MEADOW->0x9bac77;
             case FOREST->0x537a52;case BIRCH_FOREST->0x68875e;case DARK_FOREST->0x3f6246;case TAIGA->0x526c5d;
             case SWAMP->0x75865a;case ROCKY->0xa39a86;case SNOW->0xd9ded5;
@@ -32,7 +32,7 @@ public final class AtlasExport {
             int p=y*n+x,h=heights[p],id=Byte.toUnsignedInt(ids[p]),left=heights[y*n+Math.max(0,x-1)],right=heights[y*n+Math.min(n-1,x+1)],up=heights[Math.max(0,y-1)*n+x],down=heights[Math.min(n-1,y+1)*n+x];
             Ecology.Zone zone=all[zones[p]];int c=color(zone,h);
             boolean water=zone==Ecology.Zone.OCEAN||zone==Ecology.Zone.DEEP_OCEAN||zone==Ecology.Zone.RIVER||zone==Ecology.Zone.LAKE;
-            double shade=water?.96+Math.sin(h*.17)*.025:Math.max(.62,Math.min(1.28,1+(left-right+up-down)*.025));
+            double shade=water?.96+Math.sin(h*.17)*.025:Math.max(.68,Math.min(1.24,1+(left-right+up-down)*.019));
             if(!water&&h>105&&h%20<=1)shade*=.92;
             if(id!=0&&((x>0&&ids[p-1]==0)||(y>0&&ids[p-n]==0)))shade*=1.28;
             base.setRGB(x,y,rgb((int)(((c>>16)&255)*shade),(int)(((c>>8)&255)*shade),(int)((c&255)*shade)));

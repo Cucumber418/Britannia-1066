@@ -23,7 +23,7 @@ public final class BritanniaGenerator extends ChunkGenerator {
             var town=Terrain.settlement(map,wx,wz);
             boolean land=map.landAt(wx,wz)!=null;
             data.setBlock(x,low,z,Material.BEDROCK);
-            data.setRegion(x,low+1,z,x+1,Math.min(0,h-3),z+1,Material.DEEPSLATE);
+            if(h-3>low+1)data.setRegion(x,low+1,z,x+1,Math.min(0,h-3),z+1,Material.DEEPSLATE);
             if(h-3>0)data.setRegion(x,0,z,x+1,h-3,z+1,Material.STONE);
             Ecology.Zone zone=Ecology.zone(map,wx,wz,h);
             Material top=switch(zone){
@@ -39,8 +39,8 @@ public final class BritanniaGenerator extends ChunkGenerator {
             if(h<water)data.setRegion(x,h+1,z,x+1,water+1,z+1,Material.WATER);
             for(int y=low+2;y<=h;y++){
                 boolean cave=Terrain.cave(wx,y,wz,h,town!=null);
-                boolean entrance=land&&lake==null&&Terrain.entrance(wx,y,wz,h,town!=null);
-                if(cave||entrance){data.setBlock(x,y,z,land&&y>-50?Material.AIR:y<=-50?Material.LAVA:Material.WATER);continue;}
+                boolean entrance=false;
+                if(cave||entrance){data.setBlock(x,y,z,y<=-50?Material.LAVA:land&&h>66&&lake==null?Material.AIR:Material.WATER);continue;}
                 if(y>=h-4)continue;
                 Terrain.Ore ore=Terrain.ore(wx,y,wz);
                 if(ore!=Terrain.Ore.NONE)data.setBlock(x,y,z,Material.valueOf((y<0?"DEEPSLATE_":"")+ore.name()+"_ORE"));

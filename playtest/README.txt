@@ -1,10 +1,16 @@
 BRITANNIA 1066 / 不列颠1066
-v0.5.0 本地测试服（Windows、macOS、Linux）
+v0.6.0 本地测试服（Windows、macOS、Linux）
 
 快速开始
 1. 先安装 Java 21（https://adoptium.net/temurin/releases/?version=21）。
    Minecraft 客户端须为正版 Java Edition 1.21.4。
-2. 将本 ZIP 完整解压到一个全新的文件夹。
+2. 将本 ZIP 完整解压到一个全新的文件夹。v0.6.0 地理坐标改变，不得覆盖旧存档。
+   客户端必须安装 Fabric Loader（游戏版本 1.21.4，Loader 0.16.10 或兼容版本），
+   Fabric API 1.21.4 及 britannia1066-client-0.6.0.jar。
+   Fabric 安装器：https://fabricmc.net/use/installer/
+   Fabric API：https://modrinth.com/mod/fabric-api/versions?g=1.21.4
+   将客户端 JAR 和 Fabric API 放入 Minecraft 的 mods 文件夹，启动 Fabric 配置。
+   若体验包有 client-mod 目录，其中是客户端模组；否则从 GitHub Actions 下载 Client 产物。
 3. Windows 双击 start-windows.bat。
    macOS 双击 start-mac.command；也可在终端输入 bash + 空格，然后拖入该文件并回车。
    Linux 终端运行 bash start-linux.sh。
@@ -12,7 +18,7 @@ v0.5.0 本地测试服（Windows、macOS、Linux）
    校验 SHA-256；下载的版本锁定到本地，不自动升级。
    之后首次启动会展示 Minecraft EULA，阅读并自行决定是否输入 I AGREE。
    只有这样才会写入 eula=true，未同意不会启动服务器。
-5. 看到控制台的 Done 后打开 Minecraft 1.21.4 -> 多人游戏 -> 直接连接：
+5. 看到控制台的 Done 后打开装好统一模组的 Fabric 1.21.4 -> 多人游戏 -> 直接连接：
       127.0.0.1:25565
 6. 关闭服务器前，在服务端窗口输入 stop 并回车；不要直接强制结束进程。
 
@@ -20,8 +26,8 @@ v0.5.0 本地测试服（Windows、macOS、Linux）
 这是本地体验版本，不是可以直接对外开放运营的服务器。
 
 体验指南
- - 地图右键选“高清战略地图”，或 /realm atlas，点击链接打开本机浏览器。
- - 地图网页地址 http://127.0.0.1:25566/，可拖动、缩放、切换地形/政治/经济/军事视图。
+ - 按 P 打开统一领地总览；右键地图直接进入高清战略地图。
+ - 地图可拖动、滚轮缩放、切换地形/政治/经济/军事视图和行政层级。
  - 村庄公告栏可查看居民名册。右键村民查看姓名、体力、适性与职责。
  - 村庄管理者可指派职业、在平坦空地提交建造任务并选择风格；材料存入村庄仓库。
  - 新建村庄 /realm found <名称>，需要64橡木板、64圆石、32小麦、2白床，立即拥有4人口。
@@ -29,7 +35,7 @@ v0.5.0 本地测试服（Windows、macOS、Linux）
  - 新世界有分散村庄、城堡、湖泊及原版生物群系；旧世界不会自动更新地形。
  - 顶部显示金币和声望，第一次加入必须选择出身。
  - 快捷栏第9格绑定地图，正常滚轮切换物品；不再绑定 M/F。
- - 选中地图右键打开区域面板，切换地形/政治/经济/军事和四级缩放。
+ - 选中地图右键打开全屏战略地图，悬停领地显示资料。
  - 中央公告栏可查看人口、住房、粮食及评价；新建有床、门、屋顶及墙的房屋可增长人口。
  - 村庄税10%，伯爵新收入上缴20%，公爵新收入上缴15%；金库归头衔。
  - 红石及电路组件完全禁用，旧区块加载时清理红石矿与组件。
@@ -52,11 +58,11 @@ v0.5.0 本地测试服（Windows、macOS、Linux）
  /realm guard on                 开启卫兵就地执法
  /realm cabinet c_london         查看内阁
 
-新版右键地图：原版客户端仍可使用背包地图菜单。可选的全屏客户端模组需安装 Fabric 1.21.4 和 Fabric API 1.21.4，再将 britannia-atlas-client-0.5.0.jar 放入 Minecraft 客户端 mods 文件夹，不要放入服务器 plugins 目录。
+必须安装本版统一客户端模组；登录后检查协议。管理界面均由统一模组显示，实体交易和仓库保留原版物品操作。
 /helper 或 /realm help：领取分类帮助书；首次进入自动发放。
 屏幕顶部：公国 - 伯爵领；金币和声望同一行。聚落道路与房屋内有火把。
 
-地图：docs/map-preview.png（独立绘制近似行政区划，并非准确史实复刻）
+地图：docs/map-preview.png（基于 NOAA ETOPO1 高程的地形预览；行政区域为游戏化近似）
 项目主页：https://github.com/Cucumber418/Britannia-1066
 
 排障
@@ -72,7 +78,7 @@ v0.5.0 本地测试服（Windows、macOS、Linux）
 - 自定义地形只会在新世界生成；已有世界请先备份，不要覆盖重要存档。
 - 首次进入请选择伯爵领出生；选择后禁用传送。
 - 默认铁傀儡卫兵是近距离执法原型，内阁职位、虚拟经济和NPC动态行为尚未达到正式版。
-- 实际服务器联机尚需验收。请在新文件夹启动新版；旧世界升级请先完整备份并仅更换插件（移除旧JAR），原有住房需要补门和床，原有红石设施会被清理。
+- 实际服务器联机尚需验收。请在新文件夹启动新版；旧世界保持原版本，不支持原地迁移。
 
 许可提示：分发包仅内含本项目原创插件和启动器，不包含商业 Minecraft 客户端、
 Java 安装器或 Paper 服务端二进制。Paper 由官方渠道按需下载。

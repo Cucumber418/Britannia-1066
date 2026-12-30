@@ -33,19 +33,22 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     private final Map<UUID,Location> pointA=new HashMap<>();
     private final Map<UUID,Location> pointB=new HashMap<>();
     private HelpGuide guide;
+    private ClientGate gate;
     private final Map<UUID,Long> lastWarning=new HashMap<>();
 
     @Override public org.bukkit.generator.ChunkGenerator getDefaultWorldGenerator(String worldName,String id){
         return new BritanniaGenerator(map);
     }
     @Override public void onEnable(){
-        saveDefaultConfig();playWorld=getConfig().getString("world","britannia");
+        saveDefaultConfig();playWorld=getConfig().getString("world","britannia_geographic");
+        if(!playWorld.equals("britannia_geographic")){getLogger().severe("v0.6 requires a new geographic world directory; unpack the new playtest package.");getServer().getPluginManager().disablePlugin(this);getServer().shutdown();return;}
         courtKey=new NamespacedKey(this,"court");guardKey=new NamespacedKey(this,"guard");guardOwnerKey=new NamespacedKey(this,"guard_owner");
         try{realm=Realm.load(map,statePath());}catch(Exception e){
             getLogger().severe("不能安全读取存档，拒绝启动玩法插件："+e.getMessage());
             getServer().getPluginManager().disablePlugin(this);return;
         }
         getServer().getPluginManager().registerEvents(this,this);
+        gate=new ClientGate(this);
         ui=new MedievalUI(this,map,realm);
         guide=new HelpGuide(this);
         VillageService villages=new VillageService(this,map,realm,ui);
@@ -53,16 +56,18 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         strategy=new StrategyAtlasServer(this,map,realm);
         new NoRedstone(this);
         var command=Objects.requireNonNull(getCommand("realm"));command.setExecutor(this);command.setTabCompleter(this);
-        Objects.requireNonNull(getCommand("helper")).setExecutor((sender,cmd,label,args)->{if(sender instanceof Player p)guide.give(p,true);else sender.sendMessage("请在游戏中领取手册。");return true;});
+        Objects.requireNonNull(getCommand("helper")).setExecutor((sender,cmd,label,args)->{if(sender instanceof Player p&&gate.ready(p)){guide.give(p,false);ui.help(p);}else sender.sendMessage("请在游戏中领取手册。");return true;});
         getServer().getScheduler().runTaskTimer(this,this::save,1200,1200);
         getServer().getScheduler().runTaskTimer(this,()->{realm.advanceDay();save();},6000,6000);
         getServer().getScheduler().runTask(this,()->{
             for(World w:Bukkit.getWorlds())if(inWorld(w))for(Chunk c:w.getLoadedChunks())ensureCourt(c);
-            for(Player p:Bukkit.getOnlinePlayers())register(p);
+            for(Player p:Bukkit.getOnlinePlayers())gate.join(p);
         });
         getLogger().info("Britannia1066: "+map.counties().size()+" counties loaded. NOAA relief: "+ReliefGrid.available());
     }
     @Override public void onDisable(){if(strategy!=null)strategy.close();if(ui!=null)ui.shutdown();if(realm!=null)save();}
+    ClientGate gate(){return gate;}
+    MedievalUI ui(){return ui;}
     ResidentService residents(){return residents;}
     StrategyAtlasServer strategy(){return strategy;}
     void saveNow(){save();}
@@ -74,11 +79,11 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     private boolean allowed(Player p,Block b){return !inWorld(b.getWorld())||realm.canBuild(p.getUniqueId(),b.getX(),b.getZ());}
     private void tell(Player p,String s){p.sendMessage("§6[不列颠] §r"+s);}
     private void result(Player p,Realm.Result r){tell(p,(r.ok()?"§a":"§c")+r.message());if(r.ok())save();}
-    private void register(Player p){
+    void clientReady(Player p){
         var profile=realm.register(p.getUniqueId(),p.getName());save();
         ui.register(p);guide.firstJoin(p);
     }
-    @EventHandler public void join(PlayerJoinEvent e){register(e.getPlayer());}
+    @EventHandler public void join(PlayerJoinEvent e){gate.join(e.getPlayer());}
     @EventHandler public void quit(PlayerQuitEvent e){pointA.remove(e.getPlayer().getUniqueId());pointB.remove(e.getPlayer().getUniqueId());lastWarning.remove(e.getPlayer().getUniqueId());}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void teleport(PlayerTeleportEvent e){
@@ -218,11 +223,13 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     }
     @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] a){
         if(!(sender instanceof Player p)){sender.sendMessage("请在游戏中执行。");return true;}
+        if(!gate.ready(p)){tell(p,"客户端模组尚未通过验证。");return true;}
         UUID uuid=p.getUniqueId();County c=county(p.getLocation());String current=c==null?null:c.id();
         try{
             String op=a.length==0?"help":a[0].toLowerCase(Locale.ROOT);
             switch(op){
-                case "help" -> guide.give(p,true);
+                case "help" -> {guide.give(p,false);ui.help(p);}
+                case "panel" -> ui.hub(p);
                 case "where" -> {
                     if(c==null){tell(p,"当前位置是海域或非玩法世界");break;}
                     String id=current;List<String> chain=new ArrayList<>();
@@ -231,7 +238,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
                 }
                 case "list" -> {for(County county:map.counties())tell(p,county.id()+" "+map.title(county.id()).name()+" ("+county.x()+", "+county.z()+")");}
                 case "map" -> ui.openAtlas(p);
-                case "atlas" -> {if(strategy!=null)strategy.offer(p);}
+                case "atlas" -> ui.openAtlas(p);
                 case "village" -> {
                     var site=realm.villages().at(p.getLocation().getBlockX(),p.getLocation().getBlockZ());
                     String target=a.length>=2?a[1]:site==null?current:site.id();
@@ -271,7 +278,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
                 }
                 case "cabinet" -> {
                     if(a.length<2||map.title(a[1])==null){tell(p,"/realm cabinet <头衔ID>");break;}
-                    for(Realm.Office office:Realm.Office.values())tell(p,office.name()+" : "+realm.actorName(realm.office(a[1],office)));
+                    ui.cabinet(p,a[1]);
                 }
                 case "appoint" -> {
                     if(a.length<4){tell(p,"/realm appoint <头衔ID> <DIPLOMACY/MILITARY/STEWARDSHIP/INTRIGUE/LEARNING> <在线玩家/NPC>");break;}
@@ -344,7 +351,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     }
     @Override public List<String> onTabComplete(CommandSender s,Command c,String alias,String[] a){
         List<String> candidates=List.of();
-        if(a.length==1)candidates=List.of("help","where","map","atlas","list","origin","profile","quest","petition","grant","castle","guard","npc","economy","village","villages","found","claim","treasury","withdraw","cabinet","appoint");
+        if(a.length==1)candidates=List.of("help","panel","where","map","atlas","list","origin","profile","quest","petition","grant","castle","guard","npc","economy","village","villages","found","claim","treasury","withdraw","cabinet","appoint");
         else if(a.length==2)switch(a[0]){
             case "origin" -> candidates=map.counties().stream().map(County::id).toList();
             case "village" -> candidates=realm.villages().sites().stream().map(VillageEconomy.Site::id).toList();

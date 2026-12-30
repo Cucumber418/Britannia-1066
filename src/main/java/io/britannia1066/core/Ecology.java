@@ -10,12 +10,12 @@ public final class Ecology {
         if(Terrain.lake(g,x,z)!=null)return Zone.LAKE;
         if(h<112&&Terrain.river(x,z))return Zone.RIVER;
         if(h<=66)return Zone.COAST;
-        if(h>217)return Zone.SNOW;
-        if(h>172)return Zone.ROCKY;
+        if(h>192)return Zone.SNOW;
+        if(h>153)return Zone.ROCKY;
         double wet=Terrain.noise(x/220.0,z/220.0)*.65+Terrain.noise(x/70.0,z/70.0)*.35;
         double woods=Terrain.noise(x/155.0,z/155.0)*.78+Terrain.noise(x/52.0,z/52.0)*.22;
         if(h<83&&wet>.63)return Zone.SWAMP;
-        if(h>125||z<-3000){if(woods>-.28)return Zone.TAIGA;return Zone.MEADOW;}
+        if(h>125||ReliefGrid.latitude(z)>57.2){if(woods>-.28)return Zone.TAIGA;return Zone.MEADOW;}
         if(woods>.53)return Zone.DARK_FOREST;
         if(woods>.23)return wet<-.15?Zone.BIRCH_FOREST:Zone.FOREST;
         if(woods>-.09)return Zone.FOREST;

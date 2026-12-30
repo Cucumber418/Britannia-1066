@@ -9,7 +9,7 @@ import static io.britannia1066.core.Geography.*;
 public final class Atlas {
     public enum Mode { TERRAIN, POLITICAL, ECONOMY, MILITARY }
     public static final int[] SPANS={10000,6000,3000,1500};
-    public static final int CENTER_X=-1450,CENTER_Z=-2200;
+    public static final int CENTER_X=0,CENTER_Z=0;
     public static String politicalGroup(Geography g,County c,int zoom){
         Title t=g.title(c.id());
         Rank rank=zoom==0?Rank.COUNTY:zoom==1?Rank.DUCHY:zoom==2?Rank.KINGDOM:Rank.EMPIRE;

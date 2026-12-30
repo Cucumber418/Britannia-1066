@@ -32,6 +32,7 @@ public final class AtlasClient implements ClientModInitializer {
         };
     }
     @Override public void onInitializeClient(){
+        RealmClient.init();
         PayloadTypeRegistry.playS2C().register(ATLAS,AtlasPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(REQUEST,Request.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(ATLAS,(packet,ctx)->{

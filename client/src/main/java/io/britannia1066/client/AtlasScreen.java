@@ -31,6 +31,7 @@ final class AtlasScreen extends Screen {
     private boolean dragging,moved,texture;
     private int ticks;
     private final List<Control> controls=new ArrayList<>();
+    private final List<int[]> labelRects=new ArrayList<>();
     private record Control(int x,int y,int w,int h,String text,boolean active,Runnable execute){
         boolean has(double mx,double my){return mx>=x&&my>=y&&mx<x+w&&my<y+h;}
     }
@@ -99,7 +100,12 @@ final class AtlasScreen extends Screen {
     @Override public void removed(){if(texture&&client!=null){client.getTextureManager().destroyTexture(MAP);texture=false;}super.removed();}
     private void text(DrawContext c,String text,int x,int y,int color){c.drawTextWithShadow(textRenderer,text,x,y,color);}
     private void center(DrawContext c,String text,int x,int y,int color){c.drawCenteredTextWithShadow(textRenderer,text,x,y,color);}
-    private void label(DrawContext c,String name,int x,int y,int color){if(inside(x,y))center(c,name,x,y,color);}
+    private void label(DrawContext c,String name,int x,int y,int color){
+        int tw=textRenderer.getWidth(name),l=x-tw/2-2,r=x+tw/2+2;
+        if(!inside(l,y)||!inside(r,y+10))return;
+        for(int[] a:labelRects)if(l<a[2]&&r>a[0]&&y<a[3]&&y+11>a[1])return;
+        labelRects.add(new int[]{l,y,r,y+11});c.fill(l,y-1,r,y+10,0x9b202c26);center(c,name,x,y,color);
+    }
     private void controls(DrawContext c,int mx,int my){
         controls.clear();c.fill(0,0,width,top,PANEL);c.fill(0,top-1,width,top,LINE);
         text(c,"BRITANNIA 1066",8,5,GOLD);text(c,"战略地图",8,18,DIM);
@@ -110,13 +116,14 @@ final class AtlasScreen extends Screen {
         button(c,mx,my,58,26,33,16,"全境",false,this::reset);
         button(c,mx,my,94,26,34,16,"定位",false,this::here);
         button(c,mx,my,131,26,60,16,"层级:"+RANKS[rank],false,()->rank=(rank+1)%4);
+        if(width>=320)button(c,mx,my,width-104,26,49,16,"总览",false,RealmClient::hub);
         if(width>=245)button(c,mx,my,width-49,26,43,16,"关闭",false,this::close);
     }
     private void button(DrawContext c,int mx,int my,int x,int y,int w,int h,String label,boolean active,Runnable run){
         Control a=new Control(x,y,w,h,label,active,run);controls.add(a);boolean hover=a.has(mx,my);c.fill(x,y,x+w,y+h,active||hover?0xff6b6848:0xff34443a);c.drawBorder(x,y,w,h,active||hover?GOLD:LINE);center(c,label,x+w/2,y+(h-9)/2,active?GOLD:PAPER);
     }
     @Override public void render(DrawContext c,int mx,int my,float delta){
-        layer();c.fill(0,0,width,height,0xff2d4e64);c.enableScissor(0,top,areaW,height-bottom);
+        layer();labelRects.clear();c.fill(0,0,width,height,0xff24465b);c.enableScissor(0,top,areaW,height-bottom);
         int size=Math.max(1,(int)Math.round(N*scale));c.drawTexture(RenderLayer::getGuiTextured,MAP,(int)Math.round(ox),(int)Math.round(oy),0,0,size,size,N,N,N,N);
         int grouping=effective();Map<String,int[]> groups=new LinkedHashMap<>();Map<String,String> names=new HashMap<>();
         for(JsonObject co:counties){String id=group(co,grouping);int[] a=groups.computeIfAbsent(id,k->new int[3]);a[0]+=num(co,"x");a[1]+=num(co,"z");a[2]++;names.put(id,str(co,grouping==1?"kingdomName":grouping==2?"duchyName":"name"));}
@@ -130,6 +137,12 @@ final class AtlasScreen extends Screen {
         if(zoomLevel()>=3)for(JsonObject lake:lakes)label(c,str(lake,"name"),sx(num(lake,"x")),sy(num(lake,"z")),0xffc5e3ef);
         if(client!=null&&client.player!=null){int x=sx(client.player.getBlockX()),y=sy(client.player.getBlockZ());if(inside(x,y)){c.fill(x-4,y-4,x+5,y+5,0xff0e1715);c.fill(x-2,y-2,x+3,y+3,0xffffffff);}}
         JsonObject sel=byId.get(selected);if(sel!=null){int x=sx(num(sel,"x")),y=sy(num(sel,"z"));c.drawBorder(x-6,y-6,13,13,GOLD);}
+        // Compass and local scale remain pinned to the viewport.
+        int nx=areaW-18,ny=top+17;c.fill(nx-12,ny-12,nx+12,ny+18,0xb91e302c);c.drawBorder(nx-12,ny-12,24,30,LINE);
+        center(c,"N",nx,ny-9,GOLD);c.fill(nx-1,ny+1,nx+1,ny+13,GOLD);c.fill(nx-3,ny+5,nx+3,ny+7,GOLD);
+        int blocks=zoomLevel()<2?1000:zoomLevel()<5?500:200;
+        int sw=(int)Math.round(blocks*N*scale/Math.max(1,num(data,"span")));
+        if(sw>5&&sw<areaW/2){int sy=height-bottom-11;c.fill(10,sy-14,22+sw,sy+4,0xc1203029);c.fill(15,sy,15+sw,sy+2,PAPER);c.fill(15,sy-2,16,sy+3,PAPER);c.fill(14+sw,sy-2,15+sw,sy+3,PAPER);text(c,blocks+" 格",15,sy-12,PAPER);}
         c.disableScissor();controls(c,mx,my);
         c.fill(0,height-bottom,width,height,PANEL);c.fill(0,height-bottom,width,height-bottom+1,LINE);
         String foot="滚轮缩放 · 拖动 · "+Math.round(zoomLevel()*100)+"%";
@@ -150,7 +163,12 @@ final class AtlasScreen extends Screen {
     private void details(DrawContext c,JsonObject s){
         c.fill(areaW,top,width,height-bottom,PANEL);c.fill(areaW,top,areaW+1,height-bottom,LINE);
         int x=areaW+8,y=top+10;
-        if(s==null){text(c,"不列颠群岛",x,y,GOLD);text(c,counties.size()+" 伯爵领 · "+villages.size()+" 聚落",x,y+18,PAPER);text(c,"悬停或点击地图查看详情",x,y+35,DIM);text(c,"地势及行政边界为近似布局",x,y+49,DIM);return;}
+        if(s==null){text(c,"不列颠群岛",x,y,GOLD);text(c,counties.size()+" 伯爵领 · "+villages.size()+" 聚落",x,y+18,PAPER);text(c,"悬停或点击地图查看详情",x,y+35,DIM);text(c,"真实高程 · 游戏化领地",x,y+49,DIM);
+            int yy=y+74;text(c,"图例 / "+MODES[mode],x,yy,GOLD);yy+=15;
+            String[] labels=switch(mode){case 1->new String[]{"色块：行政区域","边线：领地边界"};case 2->new String[]{"绿色：较富裕","褐色：较贫困"};case 3->new String[]{"红色：卫兵较多","灰色：卫兵较少"};default->new String[]{"浅色：较高地势","深绿：低地与森林"};};
+            int[] colors=switch(mode){case 1->new int[]{0xffbda56b,0xff536657};case 2->new int[]{0xff399a48,0xff9d6948};case 3->new int[]{0xffdf493e,0xff969e90};default->new int[]{0xffc5b693,0xff41664b};};
+            for(int i=0;i<labels.length;i++){c.fill(x,yy+1,x+9,yy+10,colors[i]);text(c,labels[i],x+14,yy,PAPER);yy+=14;}
+            return;}
         for(String line:lines(s)){text(c,truncate(line,side-16),x,y,y==top+10?GOLD:PAPER);y+=13;}
         text(c,"坐标 "+num(s,"x")+", "+num(s,"z"),x,y,DIM);y+=19;
         JsonObject co=county(s);if(co==null)return;text(c,"当地聚落",x,y,GOLD);y+=14;
