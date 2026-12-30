@@ -32,6 +32,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     private NamespacedKey courtKey,guardKey,guardOwnerKey;
     private final Map<UUID,Location> pointA=new HashMap<>();
     private final Map<UUID,Location> pointB=new HashMap<>();
+    private HelpGuide guide;
     private final Map<UUID,Long> lastWarning=new HashMap<>();
 
     @Override public org.bukkit.generator.ChunkGenerator getDefaultWorldGenerator(String worldName,String id){
@@ -46,11 +47,13 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         }
         getServer().getPluginManager().registerEvents(this,this);
         ui=new MedievalUI(this,map,realm);
+        guide=new HelpGuide(this);
         VillageService villages=new VillageService(this,map,realm,ui);
         residents=new ResidentService(this,map,realm,villages,ui);
         strategy=new StrategyAtlasServer(this,map,realm);
         new NoRedstone(this);
         var command=Objects.requireNonNull(getCommand("realm"));command.setExecutor(this);command.setTabCompleter(this);
+        Objects.requireNonNull(getCommand("helper")).setExecutor((sender,cmd,label,args)->{if(sender instanceof Player p)guide.give(p,true);else sender.sendMessage("请在游戏中领取手册。");return true;});
         getServer().getScheduler().runTaskTimer(this,this::save,1200,1200);
         getServer().getScheduler().runTaskTimer(this,()->{realm.advanceDay();save();},6000,6000);
         getServer().getScheduler().runTask(this,()->{
@@ -73,7 +76,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     private void result(Player p,Realm.Result r){tell(p,(r.ok()?"§a":"§c")+r.message());if(r.ok())save();}
     private void register(Player p){
         var profile=realm.register(p.getUniqueId(),p.getName());save();
-        ui.register(p);
+        ui.register(p);guide.firstJoin(p);
     }
     @EventHandler public void join(PlayerJoinEvent e){register(e.getPlayer());}
     @EventHandler public void quit(PlayerQuitEvent e){pointA.remove(e.getPlayer().getUniqueId());pointB.remove(e.getPlayer().getUniqueId());lastWarning.remove(e.getPlayer().getUniqueId());}
@@ -219,7 +222,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         try{
             String op=a.length==0?"help":a[0].toLowerCase(Locale.ROOT);
             switch(op){
-                case "help" -> tell(p,"/realm where | map | list | origin <ID> | profile | quest <accept/turnin> | petition <ID> | grant <ID> <玩家> | castle <pos1/pos2/create/allow/deny> | guard <on/off/spawn> | economy | village | treasury <ID> | withdraw <ID> <金币> | cabinet <ID> | appoint <ID> <职位> <玩家/NPC>");
+                case "help" -> guide.give(p,true);
                 case "where" -> {
                     if(c==null){tell(p,"当前位置是海域或非玩法世界");break;}
                     String id=current;List<String> chain=new ArrayList<>();

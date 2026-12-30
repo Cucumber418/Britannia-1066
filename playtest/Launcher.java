@@ -13,13 +13,13 @@ public final class Launcher {
     private static final String VERSION="1.21.4";
     private static final String EULA="https://www.minecraft.net/en-us/eula";
     private static final String HOME="https://github.com/Cucumber418/Britannia-1066";
-    private static final String UA="Britannia1066-Playtest/0.4.0 ("+HOME+")";
+    private static final String UA="Britannia1066-Playtest/0.5.0 ("+HOME+")";
     private static final URI API=URI.create("https://fill.papermc.io/v3/projects/paper/versions/"+VERSION+"/builds");
     private static final Path ROOT=Path.of("").toAbsolutePath().normalize();
     private static final Path PAPER=ROOT.resolve("paper.jar");
     private static final Path PIN=ROOT.resolve("paper-download.properties");
     private static final Path EULA_FILE=ROOT.resolve("eula.txt");
-    private static final Path PLUGIN=ROOT.resolve("plugins/britannia1066-0.4.0.jar");
+    private static final Path PLUGIN=ROOT.resolve("plugins/britannia1066-0.5.0.jar");
     private record Build(int id, URI url, String sha) {}
     public static void main(String[] args) {
         try {

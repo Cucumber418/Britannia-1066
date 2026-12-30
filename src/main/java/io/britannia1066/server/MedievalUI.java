@@ -56,9 +56,12 @@ public final class MedievalUI implements Listener {
     private void refresh(Player p){
         var q=realm.profile(p.getUniqueId());if(q==null)return;
         BossBar[] pair=bars.computeIfAbsent(p.getUniqueId(),id->{
-            BossBar a=Bukkit.createBossBar("金币",BarColor.YELLOW,BarStyle.SOLID),b=Bukkit.createBossBar("声望",BarColor.PURPLE,BarStyle.SOLID);
+            BossBar a=Bukkit.createBossBar("领地",BarColor.WHITE,BarStyle.SOLID),b=Bukkit.createBossBar("资源",BarColor.YELLOW,BarStyle.SOLID);
             a.setProgress(1);b.setProgress(1);a.addPlayer(p);b.addPlayer(p);return new BossBar[]{a,b};});
-        pair[0].setTitle("§6金币  §f"+q.coins());pair[1].setTitle("§d声望  §f"+q.prestige());
+        County c=p.getWorld().getName().equals(plugin.getConfig().getString("world","britannia"))?geography.countyAt(p.getLocation().getBlockX(),p.getLocation().getBlockZ()):null;
+        String area=c==null?"海域 / 未属领地":geography.title(geography.title(c.id()).parent()).name()+" - "+geography.title(c.id()).name();
+        pair[0].setTitle("§f"+area);
+        pair[1].setTitle("§6金币 §f"+q.coins()+"   §8|   §d声望 §f"+q.prestige());
     }
     private boolean bound(ItemStack stack){return stack!=null&&stack.hasItemMeta()&&stack.getItemMeta().getPersistentDataContainer().has(atlasKey,PersistentDataType.STRING);}
     private boolean owned(ItemStack s,Player p){return bound(s)&&p.getUniqueId().toString().equals(s.getItemMeta().getPersistentDataContainer().get(atlasKey,PersistentDataType.STRING));}
@@ -100,9 +103,9 @@ public final class MedievalUI implements Listener {
     }
     private void atlasLore(MapMeta meta){
         meta.setDisplayName("§6§l不列颠纪年 · 御用地图");
-        meta.setLore(List.of("§7永久绑定于快捷栏第9格","§e右键打开地图面板，切换图层和缩放","§7正常滚轮切换物品，不占用副手键"));
+        meta.setLore(List.of("§7永久绑定于快捷栏第9格","§e右键打开战略地图（高清客户端可全屏）","§7正常滚轮切换物品，不占用副手键"));
     }
-    void openAtlas(Player p){give(p);mapMenu(p);}
+    void openAtlas(Player p){give(p);if(plugin.strategy()==null||!plugin.strategy().openClient(p))mapMenu(p);}
     @EventHandler(priority=EventPriority.HIGHEST) public void swap(PlayerSwapHandItemsEvent e){
         // No key remapping or hotbar locking. Only prevent the bound item moving into the offhand.
         if(bound(e.getMainHandItem())||bound(e.getOffHandItem()))e.setCancelled(true);
@@ -110,7 +113,7 @@ public final class MedievalUI implements Listener {
     @EventHandler(priority=EventPriority.HIGHEST) public void interact(PlayerInteractEvent e){
         if(e.getHand()!=EquipmentSlot.HAND||!owned(e.getItem(),e.getPlayer()))return;
         if(e.getClickedBlock()!=null&&e.getClickedBlock().getState() instanceof org.bukkit.block.Sign sign&&sign.getPersistentDataContainer().has(new NamespacedKey(plugin,"village_board"),PersistentDataType.STRING))return;
-        if(e.getAction()==Action.RIGHT_CLICK_AIR||e.getAction()==Action.RIGHT_CLICK_BLOCK){e.setCancelled(true);mapMenu(e.getPlayer());}
+        if(e.getAction()==Action.RIGHT_CLICK_AIR||e.getAction()==Action.RIGHT_CLICK_BLOCK){e.setCancelled(true);openAtlas(e.getPlayer());}
     }
     @EventHandler(priority=EventPriority.HIGHEST) public void drop(PlayerDropItemEvent e){if(bound(e.getItemDrop().getItemStack()))e.setCancelled(true);}
     @EventHandler public void death(PlayerDeathEvent e){e.getDrops().removeIf(this::bound);}

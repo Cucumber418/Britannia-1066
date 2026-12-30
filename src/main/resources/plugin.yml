@@ -1,5 +1,5 @@
 name: Britannia1066
-version: 0.4.0
+version: 0.5.0
 main: io.britannia1066.server.BritanniaPlugin
 api-version: '1.21'
 load: STARTUP
@@ -9,6 +9,9 @@ commands:
     description: 不列颠领地与人物系统
     usage: /realm help
     aliases: [brit]
+  helper:
+    description: 领取并阅读冒险者帮助书
+    usage: /helper
 permissions:
   britannia.admin:
     description: Configure prototype court NPCs

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "britannia_atlas",
+  "version": "0.5.0",
+  "name": "Britannia 1066 Strategic Atlas",
+  "description": "Optional full-screen, read-only interactive strategy atlas for the Britannia 1066 Paper server.",
+  "environment": "client",
+  "entrypoints": { "client": ["io.britannia1066.client.AtlasClient"] },
+  "depends": { "fabricloader": ">=0.16.10", "minecraft": "1.21.4", "java": ">=21", "fabric-api": "*" }
+}

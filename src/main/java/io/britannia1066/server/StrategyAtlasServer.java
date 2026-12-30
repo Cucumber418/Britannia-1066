@@ -12,14 +12,25 @@ import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.zip.GZIPOutputStream;
 
 /** Read-only, loopback-only atlas. HTTP never reads mutable world state directly. */
 final class StrategyAtlasServer implements AutoCloseable {
     private final BritanniaPlugin plugin;private final Geography g;private final Realm realm;
     private HttpServer server;private ExecutorService executor;private volatile byte[] json="{}".getBytes(StandardCharsets.UTF_8);
     private String url;
+    static final String CHANNEL="britannia:atlas", REQUEST="britannia:atlas_request";
+    private final Map<UUID,Long> requests=new HashMap<>();
     StrategyAtlasServer(BritanniaPlugin p,Geography g,Realm realm){
         plugin=p;this.g=g;this.realm=realm;
+        p.getServer().getMessenger().registerOutgoingPluginChannel(p,CHANNEL);
+        p.getServer().getMessenger().registerIncomingPluginChannel(p,REQUEST,(channel,player,message)->{
+            if(message.length!=1||message[0]!=0)return;
+            long now=System.currentTimeMillis();
+            if(now-requests.getOrDefault(player.getUniqueId(),0L)<1000)return;
+            requests.put(player.getUniqueId(),now);sendClient(player,false);
+        });
+        Bukkit.getScheduler().runTaskTimer(p,()->{snapshot();requests.keySet().removeIf(id->Bukkit.getPlayer(id)==null);},20,100);
         if(!p.getConfig().getBoolean("strategy-atlas",true))return;
         try{
             int port=p.getConfig().getInt("atlas-port",25566);
@@ -41,7 +52,7 @@ final class StrategyAtlasServer implements AutoCloseable {
                 }finally{exchange.close();}
             });
             snapshot();server.start();url="http://127.0.0.1:"+server.getAddress().getPort()+"/";
-            Bukkit.getScheduler().runTaskTimer(p,this::snapshot,20,100);
+
             p.getLogger().info("Local strategic atlas: "+url);
         }catch(Exception e){p.getLogger().warning("Local atlas unavailable: "+e.getMessage());close();}
     }
@@ -61,6 +72,18 @@ final class StrategyAtlasServer implements AutoCloseable {
         b.append("],\"lakes\":[");comma=false;for(var l:Terrain.LAKES){if(comma)b.append(',');comma=true;b.append("{\"name\":").append(q(l.name())).append(",\"x\":").append(l.x()).append(",\"z\":").append(l.z()).append('}');}
         b.append("],\"players\":[");comma=false;for(Player p:Bukkit.getOnlinePlayers()){if(comma)b.append(',');comma=true;b.append("{\"name\":").append(q(p.getName())).append(",\"x\":").append(p.getLocation().getBlockX()).append(",\"z\":").append(p.getLocation().getBlockZ()).append('}');}
         b.append("]}");json=b.toString().getBytes(StandardCharsets.UTF_8);
+    }
+    boolean openClient(Player p){return sendClient(p,true);}
+    private boolean sendClient(Player p,boolean open){
+        if(!p.getListeningPluginChannels().contains(CHANNEL))return false;
+        try{
+            snapshot();ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            bytes.write(open?1:0);
+            try(GZIPOutputStream gzip=new GZIPOutputStream(bytes)){gzip.write(json);}
+            byte[] packet=bytes.toByteArray();
+            if(packet.length>32766){p.sendMessage("§e地图数据超出传输上限，请使用浏览器地图。");return false;}
+            p.sendPluginMessage(plugin,CHANNEL,packet);return true;
+        }catch(IOException|IllegalArgumentException error){plugin.getLogger().warning("Atlas packet: "+error.getMessage());return false;}
     }
     void offer(Player p){if(url==null){p.sendMessage("§c高清战略地图未启动，请查看服务器日志。");return;}
         p.sendMessage(Component.text("点击打开高清战略地图："+url,NamedTextColor.GOLD).clickEvent(ClickEvent.openUrl(url)));

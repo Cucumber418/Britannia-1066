@@ -1,5 +1,5 @@
 BRITANNIA 1066 / 不列颠1066
-v0.4.0 本地测试服（Windows、macOS、Linux）
+v0.5.0 本地测试服（Windows、macOS、Linux）
 
 快速开始
 1. 先安装 Java 21（https://adoptium.net/temurin/releases/?version=21）。
@@ -51,6 +51,10 @@ v0.4.0 本地测试服（Windows、macOS、Linux）
  /realm guard spawn              领主部署原型卫兵
  /realm guard on                 开启卫兵就地执法
  /realm cabinet c_london         查看内阁
+
+新版右键地图：原版客户端仍可使用背包地图菜单。可选的全屏客户端模组需安装 Fabric 1.21.4 和 Fabric API 1.21.4，再将 britannia-atlas-client-0.5.0.jar 放入 Minecraft 客户端 mods 文件夹，不要放入服务器 plugins 目录。
+/helper 或 /realm help：领取分类帮助书；首次进入自动发放。
+屏幕顶部：公国 - 伯爵领；金币和声望同一行。聚落道路与房屋内有火把。
 
 地图：docs/map-preview.png（独立绘制近似行政区划，并非准确史实复刻）
 项目主页：https://github.com/Cucumber418/Britannia-1066

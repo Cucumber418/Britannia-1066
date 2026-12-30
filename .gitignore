@@ -7,3 +7,6 @@ build/
 
 # Cached binary generated from scripts/relief.bin.gz
 src/main/resources/relief.bin
+
+/client/.gradle/
+/client/build/

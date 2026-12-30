@@ -19,17 +19,18 @@ import java.util.*;
 /** Loaded village blocks are inspected incrementally. Unloaded villages continue using their last known infrastructure. */
 final class VillageService implements Listener {
     private final BritanniaPlugin plugin;private final Geography g;private final Realm realm;private final MedievalUI ui;
-    private final NamespacedKey boardKey;
+    private final NamespacedKey boardKey,lightsKey,boardLightKey;
     private final Map<String,List<Location>> homeBeds=new HashMap<>();
     List<Location> beds(String id){return homeBeds.getOrDefault(id,List.of());}
     private int next;private Scan scan;private int cooldown;
     static final int R=VillageEconomy.RADIUS;
     VillageService(BritanniaPlugin plugin,Geography g,Realm realm,MedievalUI ui){
         this.plugin=plugin;this.g=g;this.realm=realm;this.ui=ui;
-        boardKey=new NamespacedKey(plugin,"village_board");
+        boardKey=new NamespacedKey(plugin,"village_board");lightsKey=new NamespacedKey(plugin,"settlement_lights_v1");boardLightKey=new NamespacedKey(plugin,"board_lights_v1");
         Bukkit.getPluginManager().registerEvents(this,plugin);
         Bukkit.getScheduler().runTaskTimer(plugin,this::tick,20,1);
         Bukkit.getScheduler().runTaskTimer(plugin,this::refreshLoaded,40,200);
+        Bukkit.getScheduler().runTask(plugin,()->{World w=world();if(w!=null)for(Chunk chunk:w.getLoadedChunks())lightRoads(chunk);});
     }
     private World world(){return Bukkit.getWorld(plugin.getConfig().getString("world","britannia"));}
     private Site at(Location l){return l.getWorld()==world()?realm.villages().at(l.getBlockX(),l.getBlockZ()):null;}
@@ -97,8 +98,23 @@ final class VillageService implements Listener {
     }
     private boolean centerLoaded(World w,Site c){return w.isChunkLoaded(Math.floorDiv(c.x(),16),Math.floorDiv(c.z(),16));}
     void refreshLoaded(){World w=world();if(w==null)return;for(Site c:realm.villages().sites())if(centerLoaded(w,c)){updateBoard(w,c);}}
+    // One-time migration for existing generated village roads. Never replace a non-air block.
+    private void lightRoads(Chunk chunk){
+        if(chunk.getPersistentDataContainer().has(lightsKey,PersistentDataType.BYTE))return;
+        int minX=chunk.getX()*16,minZ=chunk.getZ()*16;
+        for(var site:g.settlements()){
+            if(Math.abs(site.x()-(minX+8))>31||Math.abs(site.z()-(minZ+8))>31)continue;
+            for(int x=minX;x<minX+16;x++)for(int z=minZ;z<minZ+16;z++)if(BritanniaGenerator.streetLight(x-site.x(),z-site.z())){
+                int y=g.elevation(x,z);Block ground=chunk.getWorld().getBlockAt(x,y,z);
+                Block foot=ground.getRelative(BlockFace.UP);
+                if(ground.getType()==Material.DIRT_PATH&&foot.getType().isAir()&&foot.getRelative(BlockFace.UP).getType().isAir())foot.setType(Material.TORCH,false);
+            }
+        }
+        chunk.getPersistentDataContainer().set(lightsKey,PersistentDataType.BYTE,(byte)1);
+    }
     @EventHandler public void load(ChunkLoadEvent e){
         if(e.getWorld()!=world())return;
+        Chunk chunk=e.getChunk();Bukkit.getScheduler().runTask(plugin,()->{if(chunk.isLoaded())lightRoads(chunk);});
         for(Site c:realm.villages().sites())if(Math.floorDiv(c.x(),16)==e.getChunk().getX()&&Math.floorDiv(c.z(),16)==e.getChunk().getZ()){
             Bukkit.getScheduler().runTask(plugin,()->{if(centerLoaded(e.getWorld(),c)){updateBoard(e.getWorld(),c);}});break;
         }
@@ -119,6 +135,14 @@ final class VillageService implements Listener {
         var v=realm.villages().village(c.id());
         sign.setLine(0,"§6"+realm.villages().name(c.id()));sign.setLine(1,"人口 "+v.population()+"/"+v.capacity());
         sign.setLine(2,"粮食 "+v.food()+" · "+v.evaluation());sign.setLine(3,"§2右键查看详情");
+        if(!sign.getPersistentDataContainer().has(boardLightKey,PersistentDataType.BYTE)){
+            Block signBlock=sign.getBlock();
+            for(BlockFace f:List.of(BlockFace.EAST,BlockFace.WEST)){
+                Block b=signBlock.getRelative(f);
+                if(b.getChunk().isLoaded()&&b.getType().isAir()&&b.getRelative(BlockFace.DOWN).getType().isSolid())b.setType(Material.TORCH,false);
+            }
+            sign.getPersistentDataContainer().set(boardLightKey,PersistentDataType.BYTE,(byte)1);
+        }
         sign.setWaxed(true);sign.update(true,false);
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void board(PlayerInteractEvent e){

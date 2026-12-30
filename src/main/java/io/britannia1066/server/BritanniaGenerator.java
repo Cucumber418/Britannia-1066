@@ -68,7 +68,11 @@ public final class BritanniaGenerator extends ChunkGenerator {
         if(dx==-7&&dz==-5)station=Material.FLETCHING_TABLE;
         if(dx==6&&dz==-5)station=Material.CRAFTING_TABLE;
         if(station!=null){d.setBlock(x,h,z,Material.COBBLESTONE);d.setBlock(x,h+1,z,station);return;}
-        if(ax<=2&&az<=25||az<=2&&ax<=25){d.setBlock(x,h,z,Material.DIRT_PATH);return;}
+        if(ax<=2&&az<=25||az<=2&&ax<=25){
+            d.setBlock(x,h,z,Material.DIRT_PATH);
+            if(streetLight(dx,dz)){d.setBlock(x,h+1,z,Material.OAK_FENCE);d.setBlock(x,h+2,z,Material.TORCH);}
+            return;
+        }
         // County castellum: an early timber-and-stone enclosure with a separate lord's hall.
         if(primary&&dx>=-24&&dx<=-8&&dz>=-26&&dz<=-7){
             int a=Math.abs(dx+16),b=Math.abs(dz+17);
@@ -91,6 +95,7 @@ public final class BritanniaGenerator extends ChunkGenerator {
             if(dz!=20){var crop=Material.WHEAT.createBlockData();if(crop instanceof org.bukkit.block.data.Ageable a)a.setAge(a.getMaximumAge());d.setBlock(x,h+1,z,crop);}
         }
     }
+    static boolean streetLight(int dx,int dz){int ax=Math.abs(dx),az=Math.abs(dz);return (ax==2&&(az==7||az==14||az==21))||(az==2&&(ax==7||ax==14||ax==21));}
     private boolean house(ChunkData d,int x,int z,int h,int dx,int dz,int rx,int rz,boolean hall){
         int ax=Math.abs(dx),az=Math.abs(dz);if(ax>rx+1||az>rz+1)return false;
         if(ax<=rx&&az<=rz){
@@ -113,6 +118,7 @@ public final class BritanniaGenerator extends ChunkGenerator {
             bed.setFacing(org.bukkit.block.BlockFace.SOUTH);bed.setPart(dz==0?org.bukkit.block.data.type.Bed.Part.FOOT:org.bukkit.block.data.type.Bed.Part.HEAD);
             d.setBlock(x,h+1,z,bed);
         }
+        if(dx==0&&dz==-1)d.setBlock(x,h+1,z,Material.TORCH);
         int roof=4+Math.max(0,rz-az)/2;
         d.setBlock(x,h+roof,z,Material.HAY_BLOCK);
         if(ax==rx&&az<=rz&&roof>4)for(int y=4;y<roof;y++)d.setBlock(x,h+y,z,Material.OAK_PLANKS);
