@@ -1,10 +1,18 @@
 #!/usr/bin/env python3
 """Fetch public-domain NOAA ETOPO1 grid in small latitude bands; output compact signed-meter raster."""
-import csv,io,struct,urllib.request,urllib.parse,time,pathlib
+import csv,io,struct,urllib.request,urllib.parse,time,pathlib,gzip,hashlib
 # 49..61 N, 11 W..3 E, 1 arc minute. ETOPO1 grid-registered coordinates.
 lat0,lon0,step,rows,cols=49.,-11.,1/60,721,841
 out=pathlib.Path('src/main/resources/relief.bin')
 if out.exists(): print('Using cached NOAA relief');raise SystemExit(0)
+cached=pathlib.Path('scripts/relief.bin.gz')
+if cached.exists():
+    raw=gzip.decompress(cached.read_bytes())
+    if hashlib.sha256(raw).hexdigest()!='1598a5a426d4fdbcda2bca344c4cf198e6d59bc4b359900a2ea314fe958001b5':
+        raise ValueError('Bundled NOAA grid checksum mismatch')
+    out.write_bytes(raw)
+    print('Restored bundled NOAA ETOPO1 relief:', rows*cols, 'samples')
+    raise SystemExit(0)
 base='https://upwell.pfeg.noaa.gov/erddap/griddap/etopo180.csv?'
 data=[]
 for start in range(0,rows,120):

@@ -16,7 +16,6 @@ jobs:
       - name: Fetch NOAA elevation grid
         run: python3 scripts/fetch-relief.py
         timeout-minutes: 5
-        continue-on-error: true
       - run: bash scripts/test-core.sh
       - name: Render high-resolution strategy atlas
         run: java -cp build/core-tests:src/main/resources io.britannia1066.core.AtlasExport src/main/resources/atlas

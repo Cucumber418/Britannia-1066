@@ -4,3 +4,6 @@ build/
 *.iml
 *.jar
 /server/
+
+# Cached binary generated from scripts/relief.bin.gz
+src/main/resources/relief.bin
