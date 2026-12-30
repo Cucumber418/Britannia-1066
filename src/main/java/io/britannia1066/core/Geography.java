@@ -107,17 +107,17 @@ public final class Geography {
             addSettlement(new Settlement(c.id(),c.id(),title(c.id()).name().replace("伯爵领","")+"聚落",c.x(),c.z(),true));
         }
         for(County c:counties){
-            int number=2+(Math.floorMod(Terrain.hash(c.x(),71,c.z()),5)==0?1:0);
+            int number=5+Math.floorMod(Terrain.hash(c.x(),71,c.z()),3);
             for(int n=0;n<number;n++){
-                for(int attempt=0;attempt<85;attempt++){
+                for(int attempt=0;attempt<180;attempt++){
                     long hash=Terrain.hash(c.x(),n*100+attempt,c.z());double angle=Math.floorMod(hash,360)*Math.PI/180;
-                    int distance=130+Math.floorMod(hash>>>12,340),x=c.x()+(int)(Math.cos(angle)*distance),z=c.z()+(int)(Math.sin(angle)*distance);
+                    int distance=125+Math.floorMod(hash>>>12,590),x=c.x()+(int)(Math.cos(angle)*distance),z=c.z()+(int)(Math.sin(angle)*distance);
                     County candidate=countyAt(x,z);
                     if(candidate==null||!candidate.id().equals(c.id())||!dryCenter(x,z,12))continue;
                     if(Terrain.naturalHeight(this,x,z)>140)continue;
-                    if(settlements.stream().anyMatch(t->Math.abs(t.x()-x)<107&&Math.abs(t.z()-z)<107))continue;
+                    if(settlements.stream().anyMatch(t->Math.abs(t.x()-x)<120&&Math.abs(t.z()-z)<120))continue;
                     String base=title(c.id()).name().replace("伯爵领","");
-                    addSettlement(new Settlement("v_"+c.id().substring(2)+"_"+(n+1),c.id(),base+new String[]{"田庄","小丘村","溪畔村"}[n],x,z,false));break;
+                    addSettlement(new Settlement("v_"+c.id().substring(2)+"_"+(n+1),c.id(),base+new String[]{"田庄","小丘村","溪畔村","柳木庄","牧场","橡林村","石溪村"}[n],x,z,false));break;
                 }
             }
         }

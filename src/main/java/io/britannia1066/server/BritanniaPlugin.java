@@ -34,14 +34,15 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     private final Map<UUID,Location> pointB=new HashMap<>();
     private HelpGuide guide;
     private ClientGate gate;
+    private CharterService charters;
     private final Map<UUID,Long> lastWarning=new HashMap<>();
 
     @Override public org.bukkit.generator.ChunkGenerator getDefaultWorldGenerator(String worldName,String id){
         return new BritanniaGenerator(map);
     }
     @Override public void onEnable(){
-        saveDefaultConfig();playWorld=getConfig().getString("world","britannia_organic");
-        if(!playWorld.equals("britannia_organic")){getLogger().severe("v0.8 requires a new geographic world directory; unpack the new playtest package.");getServer().getPluginManager().disablePlugin(this);getServer().shutdown();return;}
+        saveDefaultConfig();playWorld=getConfig().getString("world","britannia_chronicle");
+        if(!playWorld.equals("britannia_chronicle")){getLogger().severe("v0.9 requires a new geographic world directory; unpack the new playtest package.");getServer().getPluginManager().disablePlugin(this);getServer().shutdown();return;}
         courtKey=new NamespacedKey(this,"court");guardKey=new NamespacedKey(this,"guard");guardOwnerKey=new NamespacedKey(this,"guard_owner");
         try{realm=Realm.load(map,statePath());}catch(Exception e){
             getLogger().severe("不能安全读取存档，拒绝启动玩法插件："+e.getMessage());
@@ -50,6 +51,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         getServer().getPluginManager().registerEvents(this,this);
         gate=new ClientGate(this);
         ui=new MedievalUI(this,map,realm);
+        charters=new CharterService(this,realm);
         guide=new HelpGuide(this);
         VillageService villages=new VillageService(this,map,realm,ui);
         residents=new ResidentService(this,map,realm,villages,ui);
@@ -69,6 +71,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     ClientGate gate(){return gate;}
     MedievalUI ui(){return ui;}
     ResidentService residents(){return residents;}
+    CharterService charters(){return charters;}
     StrategyAtlasServer strategy(){return strategy;}
     void saveNow(){save();}
     private Path statePath(){return getDataFolder().toPath().resolve("realm.properties");}
@@ -81,7 +84,11 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     private void result(Player p,Realm.Result r){tell(p,(r.ok()?"§a":"§c")+r.message());if(r.ok())save();}
     void clientReady(Player p){
         var profile=realm.register(p.getUniqueId(),p.getName());save();
-        ui.register(p);guide.firstJoin(p);
+        ui.register(p);charters.sync(p);guide.firstJoin(p);
+    }
+    @EventHandler public void chat(io.papermc.paper.event.player.AsyncChatEvent e){
+        String title=ui.chatTitle(e.getPlayer().getUniqueId());
+        e.renderer((source,displayName,message,viewer)->net.kyori.adventure.text.Component.text("["+title+"] ",net.kyori.adventure.text.format.NamedTextColor.GOLD).append(displayName).append(net.kyori.adventure.text.Component.text("：")).append(message));
     }
     @EventHandler public void join(PlayerJoinEvent e){gate.join(e.getPlayer());}
     @EventHandler public void quit(PlayerQuitEvent e){pointA.remove(e.getPlayer().getUniqueId());pointB.remove(e.getPlayer().getUniqueId());lastWarning.remove(e.getPlayer().getUniqueId());}
@@ -96,13 +103,25 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         County c=map.county(id);
         if(c==null||!unformed(p)){tell(p,"无效的出身选择，或你已选择出身。");return false;}
         World w=Bukkit.getWorld(playWorld);if(w==null){tell(p,"玩法世界尚未准备完成。");return false;}
-        int x=c.x(),z=c.z()+3;
-        w.getChunkAt(Math.floorDiv(x,16),Math.floorDiv(z,16)).load();
-        Location target=new Location(w,x+.5,w.getHighestBlockYAt(x,z)+1,z+.5);
+        // Choose a safe wilderness site inside the selected county, clear of every settlement.
+        Random rng=new Random(p.getUniqueId().getMostSignificantBits()^c.id().hashCode());
+        Location target=null;
+        for(int attempt=0;attempt<180&&target==null;attempt++){
+            double angle=rng.nextDouble()*Math.PI*2;int dist=65+rng.nextInt(170);
+            int x=c.x()+(int)Math.round(Math.cos(angle)*dist),z=c.z()+(int)Math.round(Math.sin(angle)*dist);
+            County here=map.countyAt(x,z);if(here==null||!here.id().equals(id)||realm.villages().at(x,z)!=null||Terrain.riverDistance(x,z)<8||Terrain.lake(map,x,z)!=null)continue;
+            int h=map.elevation(x,z);if(h<67||h>140)continue;
+            boolean flat=true;for(int dx=-2;dx<=2;dx++)for(int dz=-2;dz<=2;dz++)if(Math.abs(map.elevation(x+dx,z+dz)-h)>2)flat=false;if(!flat)continue;
+            w.getChunkAt(Math.floorDiv(x,16),Math.floorDiv(z,16)).load();
+            Block ground=w.getBlockAt(x,h,z);if(ground.getType()!=Material.GRASS_BLOCK&&ground.getType()!=Material.DIRT&&ground.getType()!=Material.STONE&&ground.getType()!=Material.PODZOL)continue;
+            if(!w.getBlockAt(x,h+1,z).isPassable()||!w.getBlockAt(x,h+2,z).isPassable()||w.getBlockAt(x,h+1,z).isLiquid())continue;
+            target=new Location(w,x+.5,h+1,z+.5);
+        }
+        if(target==null){tell(p,"暂未找到该伯爵领内的安全野外出生点，请选择其他领地或重新尝试。");return false;}
         boolean moved;birthDestinations.put(p.getUniqueId(),target);
         try{moved=p.teleport(target,PlayerTeleportEvent.TeleportCause.PLUGIN);}finally{birthDestinations.remove(p.getUniqueId());}
         if(!moved){tell(p,"出生位置未成功加载，请重试。");return false;}
-        Realm.Result r=realm.chooseOrigin(p.getUniqueId(),id);result(p,r);return r.ok();
+        Realm.Result r=realm.chooseOrigin(p.getUniqueId(),id);result(p,r);if(r.ok())charters.sync(p);return r.ok();
     }
     @EventHandler(ignoreCancelled=true) public void noWalkBeforeBirth(PlayerMoveEvent e){
         if(e instanceof PlayerTeleportEvent||!unformed(e.getPlayer())||e.getTo()==null)return;
@@ -243,7 +262,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
                     var site=realm.villages().at(p.getLocation().getBlockX(),p.getLocation().getBlockZ());
                     String target=a.length>=2?a[1]:site==null?current:site.id();
                     if(realm.villages().site(target)==null){tell(p,"请指定村庄ID");break;}
-                    ui.village(p,target);
+                    ui.plan(p,target);
                 }
                 case "villages" -> {
                     var site=realm.villages().sites();for(var v:site)if(current==null||v.county().equals(current))tell(p,v.id()+" "+v.name()+" ("+v.x()+", "+v.z()+")");
@@ -253,15 +272,18 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
                     String name=String.join(" ",Arrays.copyOfRange(a,1,a.length));
                     int x=p.getLocation().getBlockX(),z=p.getLocation().getBlockZ();
                     if(!realm.villages().canFound(x,z)||!p.getLocation().subtract(0,1,0).getBlock().getType().isSolid()){tell(p,"须在距离既有村庄至少150格的陆地上建立");break;}
-                    List<ItemStack> cost=List.of(new ItemStack(Material.OAK_PLANKS,64),new ItemStack(Material.COBBLESTONE,64),new ItemStack(Material.WHEAT,32),new ItemStack(Material.WHITE_BED,2));
-                    if(cost.stream().anyMatch(i->!p.getInventory().containsAtLeast(i,i.getAmount()))){tell(p,"需要64橡木木板、64圆石、32小麦、2白床");break;}
+                    if(!charters.available(p)){tell(p,"需要一张本人拓殖特许令");break;}
+                    int y=p.getLocation().getBlockY()-1;if(!residents.starterSpace(p,x,y,z)){tell(p,"请选择平坦、无障碍的5×7格空地（清理草木后再试）");break;}
+                    List<ItemStack> cost=new ArrayList<>();Construction.cost(Construction.starterPlan()).forEach((k,n)->cost.add(new ItemStack(Material.valueOf(k),n)));cost.add(new ItemStack(Material.WHEAT,32));
+                    if(cost.stream().anyMatch(i->!p.getInventory().containsAtLeast(i,i.getAmount()))){tell(p,"建村材料："+Construction.cost(Construction.starterPlan())+"，32小麦");break;}
                     var site=realm.villages().found(uuid,name,x,z);if(site==null){tell(p,"村名或位置无效");break;}
-                    for(ItemStack i:cost)p.getInventory().removeItem(i);save();tell(p,"建立 "+site.name()+"，初始4名人口；请在仓库准备材料建造住房及农田。");residents.sync();ui.village(p,site.id());
+                    for(ItemStack i:cost)p.getInventory().removeItem(i);residents.starter(p.getWorld(),site,y);realm.spendCharter(uuid);charters.sync(p);save();tell(p,"建立 "+site.name()+"，初始住宅与2名人口，消耗一张拓殖特许令。");residents.sync();ui.plan(p,site.id());
+
                 }
                 case "claim" -> {
                     if(current==null){tell(p,"必须位于玩法世界陆地");break;}
                     var site=realm.villages().at(p.getLocation().getBlockX(),p.getLocation().getBlockZ());
-                    if(site==null){tell(p,"必须到达目标乡村");break;}result(p,realm.claimVillage(uuid,site.id()));
+                    if(site==null){tell(p,"必须到达目标乡村");break;}if(!charters.available(p)){tell(p,"需要一张本人拓殖特许令");break;}var claim=realm.claimVillage(uuid,site.id());result(p,claim);if(claim.ok()){charters.sync(p);ui.plan(p,site.id());}
                 }
                 case "treasury" -> {
                     String target=a.length>=2?a[1]:current;

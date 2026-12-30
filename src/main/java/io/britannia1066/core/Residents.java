@@ -15,21 +15,34 @@ public final class Residents {
         public int efficiency(){return (int)Math.round(65+aptitude(job)*.75);} // aptitude productivity multiplier
     }
     public record Output(int food,int timber,int ore,int market,int craft,int guard){}
+    private final Map<String,List<Integer>> living=new HashMap<>();
+    private final Map<String,Integer> nextSlot=new HashMap<>();
     private final Map<String,Job> choices=new HashMap<>();
     private final Map<String,Integer> stamina=new HashMap<>();
     private final Map<String,String> duties=new HashMap<>();
     private static final Job[] DEFAULT={Job.FARMER,Job.FARMER,Job.FARMER,Job.FARMER,Job.WOODCUTTER,Job.MINER,Job.SMITH,Job.TRADER,Job.GUARD,Job.FARMER,Job.BUILDER,Job.TRADER,Job.FARMER,Job.WOODCUTTER,Job.MINER,Job.GUARD};
     private static final String[] NAMES={"埃德温","阿尔弗雷德","威廉","哈罗德","奥斯温","奥斯伯特","戈德里克","埃塞尔沃德","莱奥弗里克","伍尔夫","艾德加","埃尔夫里克","奥斯蒙德","埃德里克","托斯蒂格","艾尔文","布里赫特","西格里德","格温","马尔科姆","伊恩","芬恩","布兰","艾丹","奥拉夫","罗兰"};
     public int count(int population){return Math.min(MAX_PHYSICAL,Math.max(0,population));}
+    private List<Integer> roster(String village,int population){
+        List<Integer> list=living.computeIfAbsent(village,k->new ArrayList<>());
+        int target=count(population);
+        while(list.size()>target)list.remove(list.size()-1);
+        while(list.size()<target){int n=nextSlot.getOrDefault(village,0);list.add(n);nextSlot.put(village,n+1);}
+        return list;
+    }
+    public boolean remove(String village,int slot,int population){
+        if(!roster(village,population).remove(Integer.valueOf(slot)))return false;
+        String id=village+"#"+slot;choices.remove(id);stamina.remove(id);duties.remove(id);return true;
+    }
     public Person person(String county,int slot,int population){
-        if(slot<0||slot>=count(population))return null;
+        if(slot<0||!roster(county,population).contains(slot))return null;
         String id=county+"#"+slot;
         // Unique names within a village even when the first names coincide across counties.
         int base=Math.floorMod(county.hashCode(),NAMES.length);
-        return new Person(county,slot,NAMES[(base+slot)%NAMES.length],choices.getOrDefault(id,DEFAULT[slot]),stamina.getOrDefault(id,100));
+        return new Person(county,slot,NAMES[Math.floorMod(base+slot,NAMES.length)]+(slot>=NAMES.length?"·"+(slot/NAMES.length+1):""),choices.getOrDefault(id,DEFAULT[Math.floorMod(slot,DEFAULT.length)]),stamina.getOrDefault(id,100));
     }
     public List<Person> people(String county,int population){
-        List<Person> result=new ArrayList<>();for(int i=0;i<count(population);i++)result.add(person(county,i,population));return List.copyOf(result);
+        List<Person> result=new ArrayList<>();for(int i:List.copyOf(roster(county,population)))result.add(person(county,i,population));return List.copyOf(result);
     }
     public boolean assign(String county,int slot,int population,Job j){
         Person p=person(county,slot,population);if(p==null||j==null)return false;choices.put(p.id(),j);duties.remove(p.id());return true;
@@ -53,11 +66,15 @@ public final class Residents {
         return new Output(o[0],o[1],o[2],o[3],o[4],o[5]);
     }
     public void save(Properties p){
+        living.forEach((id,list)->p.setProperty("resident.living."+id,String.join(",",list.stream().map(String::valueOf).toList())));
+        nextSlot.forEach((id,n)->p.setProperty("resident.next."+id,String.valueOf(n)));
         choices.forEach((id,j)->p.setProperty("resident.job."+id,j.name()));
         stamina.forEach((id,v)->p.setProperty("resident.stamina."+id,String.valueOf(v)));
     }
     public void load(Properties p){
-        for(String k:p.stringPropertyNames())if(k.startsWith("resident.job.")){choices.put(k.substring(13),Job.valueOf(p.getProperty(k)));}
+        for(String k:p.stringPropertyNames())if(k.startsWith("resident.living.")){List<Integer> list=new ArrayList<>();for(String x:p.getProperty(k).split(","))if(!x.isEmpty())list.add(Integer.parseInt(x));living.put(k.substring(16),list);}
+        else if(k.startsWith("resident.next.")){nextSlot.put(k.substring(14),Integer.parseInt(p.getProperty(k)));}
+        else if(k.startsWith("resident.job.")){choices.put(k.substring(13),Job.valueOf(p.getProperty(k)));}
         else if(k.startsWith("resident.stamina.")){stamina.put(k.substring(17),Math.max(0,Math.min(100,Integer.parseInt(p.getProperty(k)))));}
     }
 }

@@ -27,6 +27,7 @@ final class ResidentService implements Listener {
     private final BritanniaPlugin plugin;private final Geography geography;private final Realm realm;private final VillageService villages;private final MedievalUI ui;
     private final NamespacedKey residentKey,slotKey,jobKey,tradeDayKey,warehouseKey;
     private final Map<UUID,Agent> agents=new HashMap<>();
+    private final Map<String,Map<UUID,Long>> aggressors=new HashMap<>();
     private static final int R=VillageEconomy.RADIUS;
     private static class Agent {Location target;String phase="";boolean resting;long step;Job job;}
     ResidentService(BritanniaPlugin plugin,Geography geography,Realm realm,VillageService villages,MedievalUI ui){
@@ -37,7 +38,7 @@ final class ResidentService implements Listener {
         Bukkit.getScheduler().runTaskTimer(plugin,this::sync,60,200);
         Bukkit.getScheduler().runTaskTimer(plugin,this::act,80,30);
     }
-    private World world(){return Bukkit.getWorld(plugin.getConfig().getString("world","britannia_organic"));}
+    private World world(){return Bukkit.getWorld(plugin.getConfig().getString("world","britannia_chronicle"));}
     private String village(Entity e){return e.getPersistentDataContainer().get(residentKey,PersistentDataType.STRING);}
     private boolean loaded(World w,Site s){for(int x=Math.floorDiv(s.x()-R,16);x<=Math.floorDiv(s.x()+R,16);x++)for(int z=Math.floorDiv(s.z()-R,16);z<=Math.floorDiv(s.z()+R,16);z++)if(!w.isChunkLoaded(x,z))return false;return true;}
     private Person person(Villager v){
@@ -60,7 +61,7 @@ final class ResidentService implements Listener {
             for(Villager v:entities(w,s)){
                 Integer slot=v.getPersistentDataContainer().get(slotKey,PersistentDataType.INTEGER);
                 if(slot==null){old.add(v);continue;}
-                if(slot>=roster.size()||slot<0||found.putIfAbsent(slot,v)!=null){v.remove();agents.remove(v.getUniqueId());}
+                if(roster.stream().noneMatch(p->p.slot()==slot)||found.putIfAbsent(slot,v)!=null){v.remove();agents.remove(v.getUniqueId());}
             }
             for(Person p:roster){
                 Villager v=found.get(p.slot());
@@ -81,7 +82,7 @@ final class ResidentService implements Listener {
         case TRADER->Villager.Profession.SHEPHERD;case GUARD->Villager.Profession.ARMORER;case LABORER->Villager.Profession.NITWIT;
     };}
     private void setup(Villager v,Person p){
-        v.setAI(true);v.setAware(true);v.setPersistent(true);v.setRemoveWhenFarAway(false);v.setInvulnerable(true);
+        v.setAI(true);v.setAware(true);v.setPersistent(true);v.setRemoveWhenFarAway(false);v.setInvulnerable(false);v.setCanPickupItems(false);
         v.getPathfinder().setCanOpenDoors(true);v.getPathfinder().setCanPassDoors(true);
         String old=v.getPersistentDataContainer().get(jobKey,PersistentDataType.STRING);
         int day=realm.villages().village(p.county()).days();
@@ -111,12 +112,13 @@ final class ResidentService implements Listener {
     private Location destination(World w,Site s,Person p,Agent a,String phase){
         if(phase.equals("rest")){
             List<Location> beds=villages.beds(s.id());
-            if(!beds.isEmpty()){Location bed=beds.get(p.slot()%beds.size());return bed.clone().add(.5,0,.5);}
+            if(!beds.isEmpty()){var roster=realm.villages().residents().people(s.id(),realm.villages().village(s.id()).population());int index=roster.indexOf(p);
+                if(index>=0&&index<beds.size())return beds.get(index).clone().add(.5,0,.5);}
             return safe(w,s,s.x()-2+p.slot()%5,s.z()-4);
         }
         if(phase.equals("social"))return safe(w,s,s.x()+((p.slot()*7+(int)a.step)%13)-6,s.z()+((p.slot()*5+(int)a.step)%13)-6);
         if(p.job()==Job.FARMER){
-            var farms=realm.villages().construction().orders(s.id()).stream().filter(o->o.complete()&&o.type()==Construction.Type.FARM).toList();
+            var farms=realm.villages().construction().orders(s.id()).stream().filter(o->o.complete()&&!o.upgrade()&&o.type()==Construction.Type.FARM).toList();
             if(!farms.isEmpty()){var farm=farms.get(p.slot()%farms.size());return safe(w,s,farm.x(),farm.z()+5);}
             if(s.generated()){var fields=geography.layout(s.id()).fields();if(!fields.isEmpty()){var approach=fields.get(p.slot()%fields.size()).approach();return safe(w,s,approach.x(),approach.z());}}
         }
@@ -142,16 +144,20 @@ final class ResidentService implements Listener {
             if(p.stamina()<=22)a.resting=true;
             if(a.resting&&p.stamina()>=80)a.resting=false;
             boolean night=time>=12500&&time<23000;
+            if(p.job()==Job.GUARD&&p.stamina()>8&&aggressors.getOrDefault(s.id(),Map.of()).values().stream().anyMatch(t->t>System.currentTimeMillis())){guard(v,p,s);continue;}
             String phase=night||a.resting?"rest":time>=5700&&time<=6800?"social":"work";
             if(!phase.equals(a.phase)||a.target==null||a.step%7==0&&phase.equals("work")&&p.job()==Job.GUARD||a.step%12==0&&phase.equals("social")){
                 a.phase=phase;a.target=destination(w,s,p,a,phase);
             }
-            if(!phase.equals("rest")&&v.isSleeping())v.wakeup();
+            if(v.isSleeping()){
+                if(!phase.equals("rest")||!night||a.target==null||v.getLocation().distanceSquared(a.target)>4)v.wakeup();
+                else{v.getPathfinder().stopPathfinding();realm.villages().residents().energy(p,4);realm.villages().residents().duty(p,"睡眠");continue;}
+            }
             boolean arrived=a.target!=null&&v.getLocation().distanceSquared(a.target)<=12;
             if(!arrived&&a.target!=null&&a.step%2==0)v.getPathfinder().moveTo(a.target,.95);
             if(phase.equals("rest")){
                 realm.villages().residents().duty(p,arrived?"休息 · 恢复体力":"返回住所");
-                if(arrived||a.target==null){realm.villages().residents().energy(p,4);if(night&&arrived&&!v.isSleeping()&&Tag.BEDS.isTagged(a.target.getBlock().getType()))try{v.sleep(a.target);}catch(IllegalArgumentException ignored){}}
+                if(arrived||a.target==null){realm.villages().residents().energy(p,4);if(night&&a.target!=null&&v.getLocation().distanceSquared(a.target)<2&&!v.isSleeping()&&Tag.BEDS.isTagged(a.target.getBlock().getType()))try{v.getPathfinder().stopPathfinding();v.sleep(a.target);}catch(IllegalArgumentException ignored){}}
                 else if(a.step%6==0){realm.villages().residents().energy(p,1);a.target=destination(w,s,p,a,phase);}
                 continue;
             }
@@ -170,10 +176,11 @@ final class ResidentService implements Listener {
     private void farm(World w,Site s,Villager v,Person p){
         int done=0,budget=1+p.aptitude(Job.FARMER)/45;
         List<int[]> fields=new ArrayList<>();if(s.generated())for(var f:geography.layout(s.id()).fields())fields.add(new int[]{f.x1(),f.z1(),f.x2(),f.z2()});
-        for(var o:realm.villages().construction().orders(s.id()))if(o.complete()&&o.type()==Construction.Type.FARM)fields.add(new int[]{o.x()-3,o.z()-4,o.x()+3,o.z()+4});
+        for(var o:realm.villages().construction().orders(s.id()))if(o.complete()&&!o.upgrade()&&o.type()==Construction.Type.FARM)fields.add(new int[]{o.x()-3,o.z()-4,o.x()+3,o.z()+4});
         for(int[] f:fields)for(int x=f[0];x<=f[2]&&done<budget;x++)for(int z=f[1];z<=f[3]&&done<budget;z++){
             if(Math.pow(x-v.getLocation().getX(),2)+Math.pow(z-v.getLocation().getZ(),2)>50||realm.protectedBlock(x,z))continue;
-            int y=w.getHighestBlockYAt(x,z);for(int yy=y-1;yy<=y+1;yy++){
+            if(Math.abs((long)x-s.x())>R||Math.abs((long)z-s.z())>R){p.sendMessage("§c选址超出村庄范围。");return;}
+        int y=w.getHighestBlockYAt(x,z);for(int yy=y-1;yy<=y+1;yy++){
                 Block b=w.getBlockAt(x,yy,z);
                 if(b.getBlockData() instanceof Ageable a&&(b.getType()==Material.WHEAT||b.getType()==Material.CARROTS||b.getType()==Material.POTATOES||b.getType()==Material.BEETROOTS)&&a.getAge()==a.getMaximumAge()){
                     a.setAge(0);b.setBlockData(a,false);done++;break;
@@ -183,9 +190,17 @@ final class ResidentService implements Listener {
         if(done>0){v.swingMainHand();realm.villages().activity(s.id(),true,done,done*2);realm.villages().residents().energy(p,-2);}
     }
     private void guard(Villager v,Person p,Site s){
+        Map<UUID,Long> wanted=aggressors.get(s.id());Player attacker=null;
+        if(wanted!=null){wanted.entrySet().removeIf(e->e.getValue()<System.currentTimeMillis());double best=Double.POSITIVE_INFINITY;
+            for(UUID id:wanted.keySet()){Player q=Bukkit.getPlayer(id);if(q==null||q.getWorld()!=v.getWorld()||q.isDead()||q.getGameMode()!=GameMode.SURVIVAL||Math.abs(q.getLocation().getX()-s.x())>R||Math.abs(q.getLocation().getZ()-s.z())>R)continue;
+                double d=q.getLocation().distanceSquared(v.getLocation());if(d<best){best=d;attacker=q;}}
+        }
+        if(attacker!=null){realm.villages().residents().duty(p,"追捕袭击者");if(v.isSleeping())v.wakeup();
+            if(v.getLocation().distanceSquared(attacker.getLocation())<=6&&v.hasLineOfSight(attacker)){v.swingMainHand();attacker.damage(2+p.aptitude(Job.GUARD)/35.0+realm.villages().improvements(s.id(),Construction.Type.GUARDHOUSE),v);realm.villages().residents().energy(p,-4);}
+            else v.getPathfinder().moveTo(attacker.getLocation(),1.2);return;}
         Monster target=v.getNearbyEntities(6,4,6).stream().filter(e->e instanceof Monster&&Math.abs(e.getLocation().getX()-s.x())<=R&&Math.abs(e.getLocation().getZ()-s.z())<=R).map(e->(Monster)e).min(Comparator.comparingDouble(e->e.getLocation().distanceSquared(v.getLocation()))).orElse(null);
         if(target!=null){realm.villages().residents().duty(p,"防御村庄");if(target.getLocation().distanceSquared(v.getLocation())<=6){
-            v.swingMainHand();target.damage(2+p.aptitude(Job.GUARD)/35.0,v);realm.villages().residents().energy(p,-4);
+            v.swingMainHand();target.damage(2+p.aptitude(Job.GUARD)/35.0+realm.villages().improvements(s.id(),Construction.Type.GUARDHOUSE),v);realm.villages().residents().energy(p,-4);
         }else v.getPathfinder().moveTo(target.getLocation(),1.15);}
         else if(agents.get(v.getUniqueId()).step%3==0)realm.villages().residents().energy(p,-1);
     }
@@ -219,12 +234,15 @@ final class ResidentService implements Listener {
             Person q=person(v);if(q!=null&&q.slot()==slot&&p.getLocation().distanceSquared(v.getLocation())<100){p.openMerchant(v,true);return;}
         }p.sendMessage("§e请到该村民身旁交易。");
     }
-    void queue(Player p,String id,Construction.Type type,Construction.Style style){
+    void queue(Player p,String id,Construction.Type type,Construction.Style style){queueAt(p,id,type,style,p.getLocation().getBlockX(),p.getLocation().getBlockZ());}
+    void queueAt(Player p,String id,Construction.Type type,Construction.Style style,int x,int z){
         Site s=realm.villages().site(id);World w=world();
-        if(s==null||w==null||p.getWorld()!=w||!manager(p,id)){p.sendMessage("§c无村庄管理权限。");return;}
-        int x=p.getLocation().getBlockX(),z=p.getLocation().getBlockZ(),y=p.getLocation().getBlockY()-1;
-        if(Math.abs(x-s.x())>R-7||Math.abs(z-s.z())>R-7||!loaded(w,s)){p.sendMessage("§c请在本村范围内选择平坦空地。");return;}
-        for(int dx=-4;dx<=4;dx++)for(int dz=-5;dz<=5;dz++){
+        if(s==null||w==null||!local(p,id)||!manager(p,id)){p.sendMessage("§c无村庄管理权限。");return;}
+        int y=w.getHighestBlockYAt(x,z);while(y>w.getMinHeight()+1&&w.getBlockAt(x,y,z).isPassable())y--;
+        int rx=Construction.halfX(type,style),rz=Construction.halfZ(type,style);
+        if(Math.abs(x-s.x())>R-rx-1||Math.abs(z-s.z())>R-rz-1||!loaded(w,s)){p.sendMessage("§c请在本村范围内选择平坦空地。");return;}
+        for(var b:realm.villages().buildings(id))if(Math.abs(x-b.x())<=rx+b.halfX()&&Math.abs(z-b.z())<=rz+b.halfZ()){p.sendMessage("§c选址与已有建筑重叠。");return;}
+        for(int dx=-rx;dx<=rx;dx++)for(int dz=-rz;dz<=rz;dz++){
             Block ground=w.getBlockAt(x+dx,y,z+dz);
             if(!natural(ground.getType())){p.sendMessage("§c选址必须为平坦的原始地面，不覆盖现有建筑。");return;}
             for(int yy=1;yy<=8;yy++)if(!w.getBlockAt(x+dx,y+yy,z+dz).isPassable()||w.getBlockAt(x+dx,y+yy,z+dz).getType()==Material.WATER){p.sendMessage("§c场地被占用，请清理后重试。");return;}
@@ -236,18 +254,22 @@ final class ResidentService implements Listener {
     private boolean natural(Material m){return m==Material.GRASS_BLOCK||m==Material.DIRT||m==Material.COARSE_DIRT||m==Material.STONE||m==Material.PODZOL||m==Material.SAND||m==Material.GRAVEL||m==Material.DIRT_PATH;}
     private BlockData data(String name){
         if(name.startsWith("DOOR_")){Door d=(Door)Material.OAK_DOOR.createBlockData();d.setFacing(BlockFace.SOUTH);d.setHalf(name.equals("DOOR_BOTTOM")?Bisected.Half.BOTTOM:Bisected.Half.TOP);return d;}
-        if(name.startsWith("BED_")){Bed bed=(Bed)Material.WHITE_BED.createBlockData();bed.setFacing(BlockFace.SOUTH);bed.setPart(name.equals("BED_FOOT")?Bed.Part.FOOT:Bed.Part.HEAD);return bed;}
+        if(name.startsWith("BED_")){Bed bed=(Bed)Material.WHITE_BED.createBlockData();String[] a=name.split("_");bed.setFacing(a.length>2?BlockFace.valueOf(a[2]):BlockFace.SOUTH);bed.setPart(a[1].equals("FOOT")?Bed.Part.FOOT:Bed.Part.HEAD);return bed;}
         return Material.valueOf(name).createBlockData();
     }
     private void build(World w,Site s,Villager v,Person p){
         Construction construction=realm.villages().construction();Construction.Order order=construction.current(s.id());if(order==null)return;
         if(v.getLocation().distanceSquared(new Location(w,order.x()+.5,order.y()+1,order.z()+.5))>100){agents.get(v.getUniqueId()).target=null;return;}
         Block wb=warehouse(w,s,false);if(wb==null||!(wb.getState() instanceof Barrel barrel)){construction.replace(s.id(),order.status("缺少仓库"));return;}
-        Inventory storage=barrel.getInventory();int speed=1+p.aptitude(Job.BUILDER)/35;
+        Inventory storage=barrel.getInventory();int speed=1+p.aptitude(Job.BUILDER)/35+realm.villages().improvements(s.id(),Construction.Type.WORKSHOP);
         for(int i=0;i<speed&&!order.complete();i++){
-            Construction.Placement place=Construction.blueprint(order.type(),order.style()).get(order.progress());
+            Construction.Placement place=order.plan().get(order.progress());
+            if(place.block().equals("SUPPLY")){
+                Material mat=Material.valueOf(place.cost());if(!storage.containsAtLeast(new ItemStack(mat),1)){construction.replace(s.id(),order.status("缺材料 "+mat.name()));return;}
+                storage.removeItem(new ItemStack(mat));order=order.step();construction.replace(s.id(),order);v.swingMainHand();continue;
+            }
             Block b=w.getBlockAt(order.x()+place.dx(),order.y()+place.dy(),order.z()+place.dz());BlockData target=data(place.block());
-            if(!b.getType().isAir()&&!b.isPassable()&&!(place.dy()==0&&natural(b.getType()))&&!b.getBlockData().matches(target)){
+            if(order.upgrade()&&!b.getType().isAir()&&!b.getBlockData().matches(target)||!b.getType().isAir()&&!b.isPassable()&&!(place.dy()==0&&natural(b.getType()))&&!b.getBlockData().matches(target)){
                 construction.replace(s.id(),order.status("工地被占用"));return;
             }
             if(!b.getBlockData().matches(target)){
@@ -260,7 +282,49 @@ final class ResidentService implements Listener {
             order=order.step();construction.replace(s.id(),order);
         }
         realm.villages().residents().energy(p,-3);
+        if(order.complete())plugin.saveNow();
     }
+    boolean local(Player p,String id){Site s=realm.villages().site(id);return s!=null&&p.getWorld()==world()&&realm.villages().at(p.getLocation().getBlockX(),p.getLocation().getBlockZ())==s;}
+    void upgrade(Player p,String id,String target){
+        var b=realm.villages().building(id,target);World w=world();
+        if(b==null||!local(p,id)||!manager(p,id)||w==null||!loaded(w,realm.villages().site(id))){p.sendMessage("§c须进入聚落且拥有管理权限、加载工地。");return;}
+        if(b.level()>=3){p.sendMessage("§e已达到三级。");return;}
+        for(int x=b.x()-b.halfX();x<=b.x()+b.halfX();x++)for(int z=b.z()-b.halfZ();z<=b.z()+b.halfZ();z++)
+            if(!realm.canBuild(p.getUniqueId(),x,z)&&!p.hasPermission("britannia.admin")){p.sendMessage("§c建筑位于无权限城堡区。");return;}
+        for(var place:b.upgradePlan())if(!place.block().equals("SUPPLY")){
+            Block at=w.getBlockAt(b.x()+place.dx(),b.y()+place.dy(),b.z()+place.dz());
+            if(!at.getType().isAir()||!at.getRelative(BlockFace.DOWN).getType().isSolid()&&place.block().startsWith("BED_")){p.sendMessage("§c升级床位空间被占用或缺少地板。");return;}
+        }
+        if(realm.villages().construction().upgrade(id,b)){plugin.saveNow();p.sendMessage("§a升级已加入村庄建造队列。");}else p.sendMessage("§c该建筑正在升级或队列已满。");
+    }
+    boolean starterSpace(Player p,int x,int y,int z){World w=p.getWorld();
+        for(int a=-2;a<=2;a++)for(int b=-3;b<=3;b++){
+            if(!natural(w.getBlockAt(x+a,y,z+b).getType())||!realm.canBuild(p.getUniqueId(),x+a,z+b))return false;
+            for(int h=1;h<=5;h++)if(!w.getBlockAt(x+a,y+h,z+b).getType().isAir())return false;
+        }return true;
+    }
+    void starter(World w,Site s,int y){int x=s.x(),z=s.z();
+        for(var q:Construction.starterPlan())w.getBlockAt(x+q.dx(),y+q.dy(),z+q.dz()).setBlockData(data(q.block()),false);
+        realm.villages().construction().starter(s.id(),x,y,z);
+    }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void assault(EntityDamageByEntityEvent e){
+        if(!(e.getEntity() instanceof Villager v)||person(v)==null)return;
+        Player attacker=e.getDamager() instanceof Player p?p:e.getDamager() instanceof Projectile projectile&&projectile.getShooter() instanceof Player p?p:null;
+        if(attacker==null||attacker.getGameMode()!=GameMode.SURVIVAL||e.getFinalDamage()<=0)return;
+        String id=village(v);Map<UUID,Long> wanted=aggressors.computeIfAbsent(id,k->new HashMap<>());long now=System.currentTimeMillis();
+        if(wanted.getOrDefault(attacker.getUniqueId(),0L)<now)attacker.sendMessage("§c你袭击了 "+realm.villages().name(id)+" 的居民！当地卫兵会追捕你。");
+        wanted.put(attacker.getUniqueId(),now+60000);
+    }
+    private void dead(Villager v){String id=village(v);Integer slot=v.getPersistentDataContainer().get(slotKey,PersistentDataType.INTEGER);
+        if(id!=null&&slot!=null&&realm.villages().residentDeath(id,slot)){agents.remove(v.getUniqueId());plugin.saveNow();}
+    }
+    @EventHandler(priority=EventPriority.MONITOR) public void death(EntityDeathEvent e){if(e.getEntity() instanceof Villager v)dead(v);}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void transform(EntityTransformEvent e){if(e.getEntity() instanceof Villager v&&village(v)!=null)dead(v);}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void spawn(CreatureSpawnEvent e){
+        if(e.getLocation().getWorld()!=world())return;
+        if(e.getEntityType()==EntityType.IRON_GOLEM&&e.getSpawnReason()!=CreatureSpawnEvent.SpawnReason.CUSTOM&&e.getSpawnReason()!=CreatureSpawnEvent.SpawnReason.BUILD_IRONGOLEM)e.setCancelled(true);
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void breed(EntityBreedEvent e){if(village(e.getMother())!=null||village(e.getFather())!=null)e.setCancelled(true);}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void residentClick(PlayerInteractEntityEvent e){
         if(e.getHand()!=EquipmentSlot.HAND||!(e.getRightClicked() instanceof Villager v))return;
         Person p=person(v);if(p==null)return;e.setCancelled(true);ui.person(e.getPlayer(),p.county(),p.slot());

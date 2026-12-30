@@ -26,6 +26,7 @@ public final class Realm {
     private final Map<String,String> owners=new HashMap<>();
     private final Map<String,Heraldry> flags=new HashMap<>();
     private final Map<UUID,String> primaryTitles=new HashMap<>(),demesnes=new HashMap<>();
+    private final Map<UUID,Integer> charters=new HashMap<>();
     private final Map<UUID,Profile> players=new HashMap<>();
     private final Map<String,Castle> castles=new HashMap<>();
     private final Map<String,Integer> opinions=new HashMap<>();
@@ -108,12 +109,15 @@ public final class Realm {
         int timber=0,ore=0;for(var site:villages.countySites(id)){var out=villages.workforce(site.id());timber+=out.timber();ore+=out.ore();}
         return new Economy(v.population(),v.food(),Math.min(100000,e.timber()+timber),Math.min(100000,e.ore()+ore),0,v.days());});}
     public boolean villageManager(UUID player,String id){var s=villages.site(id);return s!=null&&(isLord(player,s.county())||actor(player).equals(s.owner())||actor(player).equals(office(s.county(),Office.STEWARDSHIP)));}
+    public int charters(UUID id){return profile(id)==null?0:charters.getOrDefault(id,2);}
+    public boolean spendCharter(UUID id){int n=charters(id);if(n<=0)return false;charters.put(id,n-1);return true;}
     public boolean canOwnVillage(UUID id){Profile p=profile(id);return p!=null&&!p.origin().isEmpty()&&(!holdings(id).isEmpty()||villages.owned(id)<2);}
     public Result claimVillage(UUID id,String village){
         Profile p=profile(id);if(!canOwnVillage(id))return Result.no("冒险者最多拥有2个村庄");
+        if(charters(id)<=0)return Result.no("没有剩余拓殖特许令");
         if(p.coins()<100||p.prestige()<50)return Result.no("接管需要100金币、至少50声望");
         if(!villages.claim(id,village))return Result.no("只能接管NPC管理的乡村，不能夺取县城或真人村庄");
-        players.put(id,new Profile(id,p.name(),p.origin(),p.coins()-100,p.prestige(),p.quest(),p.nextQuest()));return Result.yes("已接管 "+villages.name(village));
+        spendCharter(id);players.put(id,new Profile(id,p.name(),p.origin(),p.coins()-100,p.prestige(),p.quest(),p.nextQuest()));return Result.yes("已接管 "+villages.name(village));
     }
     public Result withdraw(UUID player,String title,int amount){
         Profile p=profile(player);
@@ -255,7 +259,7 @@ public final class Realm {
         return Result.yes(enabled?"卫兵就地执法已开启":"卫兵就地执法已关闭");
     }
     public void save(Path path)throws IOException{
-        Properties prop=new Properties();prop.setProperty("geography.version","3");
+        Properties prop=new Properties();prop.setProperty("geography.version","4");
         owners.forEach((k,v)->prop.setProperty("owner."+k,v));
         flags.forEach((k,v)->prop.setProperty("flag."+k,v.encode()));
         primaryTitles.forEach((k,v)->prop.setProperty("primary."+k,v));
@@ -264,7 +268,7 @@ public final class Realm {
             String pre="player."+p.id()+".";
             prop.setProperty(pre+"name",p.name());prop.setProperty(pre+"origin",p.origin());
             prop.setProperty(pre+"coins",String.valueOf(p.coins()));prop.setProperty(pre+"prestige",String.valueOf(p.prestige()));
-            prop.setProperty(pre+"quest",p.quest());prop.setProperty(pre+"nextQuest",String.valueOf(p.nextQuest()));
+            prop.setProperty(pre+"charters",String.valueOf(charters(p.id())));prop.setProperty(pre+"quest",p.quest());prop.setProperty(pre+"nextQuest",String.valueOf(p.nextQuest()));
         }
         castles.forEach((id,c)->{Rect r=c.bounds();prop.setProperty("castle."+id,r.x1()+","+r.z1()+","+r.x2()+","+r.z2());
             prop.setProperty("builders."+id,String.join(",",c.builders().stream().map(UUID::toString).toList()));});
@@ -285,11 +289,12 @@ public final class Realm {
     public static Realm load(Geography map,Path path)throws IOException{
         Realm r=new Realm(map);if(!Files.exists(path))return r;
         Properties p=new Properties();try(InputStream in=Files.newInputStream(path)){p.load(in);}
-        if(!"3".equals(p.getProperty("geography.version")))throw new IOException("旧版地理坐标不兼容，请使用全新测试服目录；旧存档不会被覆盖。");
+        if(!"4".equals(p.getProperty("geography.version")))throw new IOException("旧版地理坐标不兼容，请使用全新测试服目录；旧存档不会被覆盖。");
         for(String id:map.titles().keySet())r.owners.put(id,p.getProperty("owner."+id,r.owner(id)));
         for(String k:p.stringPropertyNames()){
             if(k.startsWith("player.")&&k.endsWith(".name")){
                 UUID id=UUID.fromString(k.split("\\.")[1]);String pre="player."+id+".";
+                r.charters.put(id,Math.max(0,Math.min(2,Integer.parseInt(p.getProperty(pre+"charters","2")))));
                 r.players.put(id,new Profile(id,p.getProperty(k),p.getProperty(pre+"origin",""),
                     Integer.parseInt(p.getProperty(pre+"coins","0")),Integer.parseInt(p.getProperty(pre+"prestige","0")),
                     p.getProperty(pre+"quest",""),Long.parseLong(p.getProperty(pre+"nextQuest","0"))));

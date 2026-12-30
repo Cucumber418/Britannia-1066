@@ -39,8 +39,8 @@ public final class SettlementLayout {
         prosperity=(int)round(20+fertility*35+rng.nextInt(30)+(MARKET.contains(s.county())?15:0));
         int roll=rng.nextInt(100);
         if(s.primary())kind=MARKET.contains(s.id())?Kind.TOWN:Kind.MANOR;
-        else kind=roll<(prosperity<55?65:42)?Kind.FARMSTEAD:roll<88?Kind.HAMLET:Kind.VILLAGE;
-        int target=switch(kind){case FARMSTEAD->1+rng.nextInt(2);case HAMLET->2+rng.nextInt(2);case VILLAGE->3+rng.nextInt(2);case MANOR->2+prosperity/30;case TOWN->5+prosperity/25;};
+        else kind=roll<78?Kind.FARMSTEAD:roll<96?Kind.HAMLET:Kind.VILLAGE;
+        int target=switch(kind){case FARMSTEAD->1+(rng.nextInt(4)==0?1:0);case HAMLET->2+rng.nextInt(2);case VILLAGE->3+rng.nextInt(2);case MANOR->2+prosperity/40;case TOWN->4+prosperity/30;};
         // Small irregular public clearing, enough for the sign, chest and birth point; no town-wide platform.
         Rect square=new Rect(s.x()-5,s.z()-5,s.x()+5,s.z()+6);
         pads.add(new Pad(square,h));
@@ -82,7 +82,7 @@ public final class SettlementLayout {
     public int houses(){return (int)buildings.stream().filter(b->!b.hall).count();}
     public int beds(){return buildings.stream().mapToInt(Building::beds).sum();}
     public int plots(){return fields.stream().mapToInt(Field::plots).sum();}
-    public int population(){return max(1,beds()*2-(kind==Kind.TOWN?2:0));}
+    public int population(){return beds();}
     public Building buildingAt(int x,int z){for(Building b:buildings)if(b.contains(x,z))return b;return null;}
     public Field fieldAt(int x,int z){for(Field f:fields)if(f.bounds().contains(x,z))return f;return null;}
     public boolean path(int x,int z){return paths.contains(key(x,z));}

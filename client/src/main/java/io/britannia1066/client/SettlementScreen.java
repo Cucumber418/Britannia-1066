@@ -1,0 +1,102 @@
+package io.britannia1066.client;
+
+import com.google.gson.*;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
+import java.util.*;
+
+/** North-up settlement plan: server-authored building footprints, live queue, coordinate-based placement. */
+final class SettlementScreen extends Screen {
+    private static final int GOLD=0xffe3c58c,INK=0xffeee3c7,DIM=0xffa9b5a2,BORDER=0xff75674c,PANEL=0xff26362d;
+    private JsonObject data;
+    private int cx,cz,r,token,type=0,style=0,sx,sz,scroll,ticks;
+    private boolean plot;
+    private String selected="",queued="";
+    private int mapX,mapY,mapSize,sideX,sideW,top=51,footer=23,maxScroll;
+    private final List<Hit> hits=new ArrayList<>();
+    private record Hit(int x,int y,int w,int h,Runnable run){boolean has(double a,double b){return a>=x&&b>=y&&a<x+w&&b<y+h;}}
+    SettlementScreen(JsonObject data){super(Text.literal("村庄查看/编辑"));update(data);}
+    boolean same(JsonObject next){return str(data,"context").equals(str(next,"context"));}
+    void update(JsonObject next){data=next;token=num(data,"token");cx=num(data,"cx");cz=num(data,"cz");r=num(data,"r");}
+    private static String str(JsonObject o,String k){return RealmClient.str(o,k);}
+    private static int num(JsonObject o,String k){return RealmClient.num(o,k);}
+    private static boolean yes(JsonObject o,String k){return o.has(k)&&o.get(k).getAsBoolean();}
+    private List<JsonObject> list(String k){List<JsonObject> a=new ArrayList<>();if(data.has(k))for(JsonElement e:data.getAsJsonArray(k))a.add(e.getAsJsonObject());return a;}
+    private JsonObject get(String k,String id){for(JsonObject o:list(k))if(str(o,"id").equals(id))return o;return null;}
+    @Override public boolean shouldPause(){return false;}
+    @Override public void renderBackground(DrawContext c,int mx,int my,float d){}
+    @Override public void tick(){if(++ticks%70==0)RealmClient.refresh(token);}
+    @Override protected void init(){layout();}
+    private void layout(){sideW=Math.max(105,Math.min(226,width/3));sideX=width-sideW-5;mapSize=Math.max(30,Math.min(sideX-18,height-top-footer-8));mapX=Math.max(5,(sideX-mapSize)/2);mapY=top+Math.max(3,(height-top-footer-mapSize)/2);}
+    private String fit(String s,int w){return textRenderer.getWidth(s)<=w?s:textRenderer.trimToWidth(s,Math.max(1,w-8))+"…";}
+    private void text(DrawContext c,String s,int x,int y,int color){c.drawText(textRenderer,s,x,y,color,false);}
+    private int px(int x){return mapX+(int)Math.floor((x-cx+r)*mapSize/(double)(2*r));}
+    private int pz(int z){return mapY+(int)Math.floor((z-cz+r)*mapSize/(double)(2*r));}
+    private int xAt(double x){return cx-r+(int)Math.floor((x-mapX)*2*r/mapSize);}
+    private int zAt(double y){return cz-r+(int)Math.floor((y-mapY)*2*r/mapSize);}
+    private void button(DrawContext c,String s,int x,int y,int w,int h,boolean enabled,boolean active,Runnable run,int mx,int my,boolean clipped){
+        if(w<8)return;int t=clipped?Math.max(top,y):y,b=clipped?Math.min(height-footer,y+h):y+h;if(b<=t)return;
+        boolean hover=mx>=x&&mx<x+w&&my>=t&&my<b;c.fill(x,y,x+w,y+h,active?0xff58634a:hover&&enabled?0xff405241:0xff2d3c32);c.drawBorder(x,y,w,h,active||hover&&enabled?GOLD:BORDER);c.drawCenteredTextWithShadow(textRenderer,fit(s,w-4),x+w/2,y+(h-9)/2,enabled?INK:DIM);
+        if(enabled)hits.add(new Hit(x,t,w,b-t,run));
+    }
+    private int roof(String kind){return switch(kind){case "FARM"->0xffa5a85a;case "WALL"->0xff9d9b88;case "GUARDHOUSE"->0xff8e8073;case "SMITHY"->0xff828180;case "MARKET"->0xffa58063;default->0xffc39858;};}
+    private void rect(DrawContext c,JsonObject b,boolean pending,boolean active){
+        int xx=num(b,"x"),zz=num(b,"z"),rx=num(b,"rx"),rz=num(b,"rz");
+        int x=px(xx-rx),y=pz(zz-rz),w=Math.max(3,px(xx+rx+1)-x),h=Math.max(3,pz(zz+rz+1)-y);
+        c.fill(x+1,y+1,x+w+2,y+h+2,0x90313226);c.fill(x,y,x+w,y+h,pending?0xaacd9951:roof(str(b,"kind")));c.drawBorder(x,y,w,h,active?0xffffe3a0:pending?0xffe7bc6e:0xff534e3b);
+        if(str(b,"kind").equals("FARM")){for(int yy=y+2;yy<y+h-1;yy+=3)c.fill(x+1,yy,x+w-1,yy+1,0xff697848);}
+        else if(h>6&&w>5){c.fill(x+1,y+h/2,x+w-1,y+h/2+1,0xffe0ba7d);}
+        if(w>=14&&h>=11&&!pending)c.drawCenteredTextWithShadow(textRenderer,""+num(b,"level"),x+w/2,y+(h-9)/2,0xfff8ecd1);
+    }
+    private String material(String s){int i=s.indexOf(" × ");if(i<0)return s;try{return new ItemStack(Registries.ITEM.get(Identifier.ofVanilla(s.substring(0,i).toLowerCase(Locale.ROOT)))).getName().getString()+s.substring(i);}catch(RuntimeException e){return s;}}
+    private int cost(DrawContext c,JsonArray a,int x,int y){if(a==null)return y;for(JsonElement e:a){text(c,fit(material(e.getAsString()),sideW-14),x,y,DIM);y+=11;}return y;}
+    @Override public void render(DrawContext c,int mx,int my,float delta){
+        layout();hits.clear();c.fill(0,0,width,height,0xff17231c);StatusBar.draw(c,textRenderer,width,0);
+        c.fill(0,18,width,top,0xff28372c);HeraldryRenderer.draw(c,str(data,"flag"),7,24,24,16);
+        text(c,fit(str(data,"title")+" · 村庄查看/编辑",width-114),36,25,GOLD);text(c,"人口 "+num(data,"pop")+"/"+num(data,"beds")+"  粮食 "+num(data,"food")+"  "+str(data,"evaluation"),8,40,DIM);
+        button(c,"纪年",width-52,22,44,17,true,false,RealmClient::hub,mx,my,false);c.fill(0,top-1,width,top,BORDER);
+        c.fill(mapX-3,mapY-3,mapX+mapSize+3,mapY+mapSize+3,0xffc1a576);c.drawBorder(mapX-3,mapY-3,mapSize+6,mapSize+6,0xff695231);
+        c.enableScissor(mapX,mapY,mapX+mapSize,mapY+mapSize);String tiles=str(data,"tiles");
+        for(int z=0;z<32;z++)for(int x=0;x<32;x++){int at=z*32+x;char t=at<tiles.length()?tiles.charAt(at):'g';int color=switch(t){case 'w'->0xff638d9b;case 'p'->0xffc8b185;case 't'->0xff647b50;default->((x+z)%2==0?0xff8c9c66:0xff8a9a64);};int a=mapX+x*mapSize/32,b=mapY+z*mapSize/32;c.fill(a,b,mapX+(x+1)*mapSize/32,mapY+(z+1)*mapSize/32,color);}
+        for(JsonObject b:list("buildings"))rect(c,b,false,selected.equals(str(b,"id")));
+        for(JsonObject b:list("queue"))if(str(b,"target").isEmpty())rect(c,b,true,queued.equals(str(b,"id")));
+        if(plot){JsonObject t=list("types").get(type),st=t.getAsJsonArray("styles").get(style).getAsJsonObject();int rx=num(st,"rx"),rz=num(st,"rz");int a=px(sx-rx),b=pz(sz-rz),w=Math.max(2,px(sx+rx+1)-a),h=Math.max(2,pz(sz+rz+1)-b);c.fill(a,b,a+w,b+h,0x88e7d594);c.drawBorder(a,b,w,h,0xffffe9a9);}
+        if(client!=null&&client.player!=null){int x=px(client.player.getBlockX()),z=pz(client.player.getBlockZ());if(x>=mapX&&x<mapX+mapSize&&z>=mapY&&z<mapY+mapSize){c.fill(x-2,z-2,x+3,z+3,0xfffbf5eb);c.fill(x-1,z-1,x+2,z+2,0xff274638);}}
+        c.disableScissor();text(c,"N",mapX+mapSize-10,mapY+3,GOLD);
+        c.fill(sideX,top,width,height-footer,0xff202f25);c.fill(sideX,top,sideX+1,height-footer,BORDER);
+        c.enableScissor(sideX+2,top,width,height-footer);
+        int x=sideX+7,w=sideW-12,y=top+5-scroll;boolean edit=yes(data,"edit");
+        JsonObject b=get("buildings",selected),q=get("queue",queued);
+        if(b!=null){
+            text(c,str(b,"name")+" · "+num(b,"level")+"级",x,y,GOLD);y+=14;text(c,fit(str(b,"effect"),w),x,y,INK);y+=14;
+            String pending=str(b,"pending");if(!pending.isEmpty()){text(c,fit(pending,w),x,y,DIM);y+=13;}
+            else if(num(b,"upgrade")>=0){text(c,"升级至 "+(num(b,"level")+1)+"级",x,y,GOLD);y+=13;y=cost(c,b.getAsJsonArray("cost"),x,y);button(c,"加入升级队列",x,y,w,17,true,false,()->RealmClient.click(token,num(b,"upgrade")),mx,my,true);y+=22;}
+            else{text(c,num(b,"level")>=3?"已达最高等级":"仅管理者可升级",x,y,DIM);y+=14;}
+        }else if(q!=null){text(c,fit(str(q,"name"),w),x,y,GOLD);y+=14;text(c,fit(str(q,"status")+" "+num(q,"progress")+"/"+num(q,"total"),w),x,y,DIM);y+=14;if(num(q,"cancel")>=0){button(c,"取消剩余施工",x,y,w,17,true,false,()->RealmClient.click(token,num(q,"cancel")),mx,my,true);y+=22;}}
+        else if(plot&&edit){
+            text(c,"选址 "+sx+" / "+sz,x,y,GOLD);y+=13;List<JsonObject> types=list("types");int half=(w-3)/2;
+            for(int i=0;i<types.size();i++){int n=i;button(c,str(types.get(i),"name"),x+(i%2)*(half+3),y+(i/2)*17,half,15,true,i==type,()->type=n,mx,my,true);}y+=((types.size()+1)/2)*17+4;
+            JsonArray styles=types.get(type).getAsJsonArray("styles");for(int i=0;i<styles.size();i++){int n=i;button(c,str(styles.get(i).getAsJsonObject(),"name"),x,y,w,15,true,style==i,()->style=n,mx,my,true);y+=17;}
+            y+=3;text(c,"所需材料",x,y,GOLD);y+=12;y=cost(c,styles.get(style).getAsJsonObject().getAsJsonArray("cost"),x,y);
+            button(c,"提交建造队列",x,y,w,17,true,false,()->RealmClient.build(token,sx,sz,type,style),mx,my,true);y+=22;
+        }else{text(c,edit?"点击建筑查看升级":"聚落只读查看",x,y,GOLD);y+=14;text(c,edit?"点击空地规划新建筑":yes(data,"local")?"需要村庄管理权限":"进入聚落才可管理",x,y,DIM);y+=14;}
+        y+=6;c.fill(x,y,x+w,y+1,BORDER);y+=6;text(c,"建造队列",x,y,GOLD);y+=13;
+        for(JsonObject order:list("queue")){String id=str(order,"id");button(c,str(order,"name")+" "+num(order,"progress")+"/"+num(order,"total"),x,y,w,18,true,queued.equals(id),()->{queued=id;selected="";plot=false;scroll=0;},mx,my,true);y+=21;}
+        if(list("queue").isEmpty()){text(c,"暂无施工订单",x,y,DIM);y+=13;}
+        maxScroll=Math.max(0,y+scroll+5-(height-footer));c.disableScissor();scroll=Math.max(0,Math.min(scroll,maxScroll));
+        c.fill(0,height-footer,width,height,0xff28372c);c.fill(0,height-footer,width,height-footer+1,BORDER);
+        String[] names={"概况","村民","仓库","旗帜","接管"};int[] slots={1,2,3,4,5};boolean[] allowed={true,true,yes(data,"local"),yes(data,"flagEdit"),yes(data,"claim")};
+        int bw=Math.min(65,(width-14)/5);for(int i=0;i<5;i++){int n=i;button(c,names[i],7+i*bw,height-19,bw-3,15,allowed[i],false,()->RealmClient.click(token,slots[n]),mx,my,false);}
+    }
+    @Override public boolean mouseClicked(double x,double y,int b){if(b!=0)return super.mouseClicked(x,y,b);for(Hit h:List.copyOf(hits))if(h.has(x,y)){h.run.run();return true;}
+        if(x>=mapX&&x<mapX+mapSize&&y>=mapY&&y<mapY+mapSize){int a=xAt(x),z=zAt(y);selected="";queued="";plot=false;scroll=0;
+            for(JsonObject s:list("buildings"))if(Math.abs(a-num(s,"x"))<=num(s,"rx")&&Math.abs(z-num(s,"z"))<=num(s,"rz")){selected=str(s,"id");return true;}
+            for(JsonObject s:list("queue"))if(str(s,"target").isEmpty()&&Math.abs(a-num(s,"x"))<=num(s,"rx")&&Math.abs(z-num(s,"z"))<=num(s,"rz")){queued=str(s,"id");return true;}
+            if(yes(data,"edit")){sx=a;sz=z;plot=true;}return true;}return super.mouseClicked(x,y,b);}
+    @Override public boolean mouseScrolled(double x,double y,double h,double v){if(x>=sideX){scroll=Math.max(0,Math.min(maxScroll,scroll-(int)Math.round(v*32)));return true;}return false;}
+    @Override public void close(){RealmClient.close(token);super.close();}
+}

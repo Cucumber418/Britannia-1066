@@ -37,7 +37,7 @@ public final class CoreTests {
         var ve=new VillageEconomy(g);String kingdom=g.title(d).parent();
         var londonPlan=g.layout(c);
         int initialPop=ve.village(c).population(),initialFood=ve.village(c).food();
-        check(initialPop==londonPlan.population()&&ve.village(c).capacity()==londonPlan.beds()*2&&ve.village(c).plots()==londonPlan.plots(),"initial economy uses physical buildings and fields");
+        check(initialPop==londonPlan.population()&&ve.village(c).capacity()==londonPlan.beds()&&ve.village(c).plots()==londonPlan.plots(),"initial economy uses physical buildings and fields");
         int farms=0,homes=0;Set<Integer> counts=new HashSet<>();
         for(var site:g.settlements()){
             var layout=g.layout(site.id());counts.add(layout.houses());
@@ -51,7 +51,7 @@ public final class CoreTests {
             for(var field:layout.fields())for(int bx=field.x1();bx<=field.x2();bx++)for(int bz=field.z1();bz<=field.z2();bz++)
                 check(g.landAt(bx,bz)!=null&&Terrain.lake(g,bx,bz)==null&&!Terrain.river(bx,bz)&&g.elevation(bx,bz)==field.floor(),"dry farm "+site.id());
         }
-        check(farms>=25&&counts.size()>=5&&londonPlan.houses()>5,"settlement scale variety");
+        check(farms>=120&&g.settlements().size()>=220&&counts.size()>=5&&londonPlan.houses()>=5,"settlement scale variety");
         int londonRiver=0;
         for(int xx=g.county(c).x()-60;xx<=g.county(c).x()+60;xx++)for(int zz=g.county(c).z()-60;zz<=g.county(c).z()+60;zz++)
             if(Terrain.river(xx,zz)){londonRiver++;check(Terrain.settlement(g,xx,zz)==null||!londonPlan.entranceOrPlot(xx,zz),"Thames channel not occupied");}
@@ -76,12 +76,27 @@ public final class CoreTests {
         ve.infrastructure(c,12,initialPop+4,180);ve.advanceDay();
         check(ve.village(c).population()>initialPop,"housing and food trigger immigration");
         int pop=ve.village(c).population();ve.infrastructure(c,0,0,120);ve.advanceDay();
-        check(ve.village(c).population()==pop,"insufficient housing stops immigration");
+        check(ve.village(c).population()==0,"one bed per resident, no population beyond available beds");
         ve.infrastructure(c,0,0,0);for(int i=0;i<30;i++)ve.advanceDay();
-        check(ve.village(c).population()<pop,"food shortage reduces population");
+        check(ve.village(c).population()<pop,"food shortage or housing shortage reduces population");
         Properties model=new Properties();ve.save(model);var restored=new VillageEconomy(g);restored.load(model,Map.of());
         check(restored.village(c).equals(ve.village(c))&&restored.treasury(kingdom).equals(ve.treasury(kingdom)),"village and tribute persist");
         check(!r.withdraw(a,c,1).ok(),"adventurer cannot withdraw");
+        var local=new VillageEconomy(g);var home=local.buildings(c).stream().filter(x->x.type()==Construction.Type.COTTAGE).findFirst().orElseThrow();
+        check(home.level()==1&&home.upgradePlan().stream().anyMatch(x->x.block().startsWith("BED_FOOT")),"physical bed upgrade");
+        check(local.construction().upgrade(c,home)&&!local.construction().upgrade(c,home),"one pending upgrade per building");
+        var up=local.construction().current(c);check(up.upgrade()&&up.tier()==2&&up.target().equals(home.id()),"upgrade linked to building");
+        while(!up.complete()){up=up.step();local.construction().replace(c,up);}
+        var upgraded=local.building(c,home.id());check(upgraded.level()==2&&upgraded.capacity()==home.capacity()+1,"finished home upgrade adds bed capacity");
+        Properties upgradeModel=new Properties();local.save(upgradeModel);var reloaded=new VillageEconomy(g);reloaded.load(upgradeModel,Map.of());
+        check(reloaded.building(c,home.id()).level()==2,"building upgrade persisted");
+        var dead=local.residents().people(c,local.village(c).population()).get(0);int beforeDeath=local.village(c).population();
+        check(local.residentDeath(c,dead.slot())&&local.village(c).population()==beforeDeath-1&&!local.residentDeath(c,dead.slot()),"resident death exact and idempotent");
+        check(local.residents().person(c,dead.slot(),local.village(c).population())==null,"dead identity absent");
+        local.infrastructure(c,12,beforeDeath+3,180);local.advanceDay();
+        check(local.residents().person(c,dead.slot(),local.village(c).population())==null,"immigration never reuses dead identity");
+        check(r.charters(a)==2,"two new settlement charters");check(r.spendCharter(a)&&r.spendCharter(a)&&!r.spendCharter(a),"charters cannot exceed two uses");
+        check(queue.enqueue("wall",Construction.Type.WALL,Construction.Style.STONE,100,70,100)&&queue.enqueue("wall",Construction.Type.WALL,Construction.Style.STONE,109,70,100),"adjacent wall segments");
 
         int minHill=300,maxHill=0;
         for(double lon=-6.5;lon<=-3.0;lon+=.07)for(double lat=56.2;lat<=58.0;lat+=.07){

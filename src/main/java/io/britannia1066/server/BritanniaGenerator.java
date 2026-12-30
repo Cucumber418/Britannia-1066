@@ -28,7 +28,7 @@ public final class BritanniaGenerator extends ChunkGenerator {
             Ecology.Zone zone=Ecology.zone(map,wx,wz,h);
             Material top=switch(zone){
                 case OCEAN,DEEP_OCEAN -> Math.floorMod(Terrain.hash(wx,2,wz),5)==0?Material.GRAVEL:Material.SAND;
-                case COAST,LAKE -> Material.SAND;case ROCKY -> Material.STONE;case SNOW -> Material.SNOW_BLOCK;
+                case COAST -> Math.floorMod(Terrain.hash(wx,1,wz),7)==0?Material.GRAVEL:Material.SAND;case LAKE -> Material.GRAVEL;case ROCKY -> Terrain.noise(wx/18.0,wz/18.0)>.18?Material.STONE:Material.GRASS_BLOCK;case SNOW -> Material.SNOW_BLOCK;
                 case TAIGA -> Math.floorMod(Terrain.hash(wx,1,wz),7)==0?Material.PODZOL:Material.GRASS_BLOCK;
                 case SWAMP -> Math.floorMod(Terrain.hash(wx,2,wz),3)==0?Material.CLAY:Material.GRASS_BLOCK;default -> Material.GRASS_BLOCK;
             };if(town!=null&&land)top=Material.GRASS_BLOCK;

@@ -38,7 +38,7 @@ final class NoRedstone implements Listener {
     private String key(Chunk c){return c.getWorld().getUID()+":"+c.getX()+":"+c.getZ();}
     private void enqueue(Chunk c,boolean fresh){
         if(c.getPersistentDataContainer().has(clean,PersistentDataType.BYTE))return;
-        if(fresh&&c.getWorld().getName().equals(plugin.getConfig().getString("world","britannia_organic"))){c.getPersistentDataContainer().set(clean,PersistentDataType.BYTE,(byte)1);return;}
+        if(fresh&&c.getWorld().getName().equals(plugin.getConfig().getString("world","britannia_chronicle"))){c.getPersistentDataContainer().set(clean,PersistentDataType.BYTE,(byte)1);return;}
         if(queued.add(key(c)))queue.add(c);
     }
     private void cleanChunk(){
