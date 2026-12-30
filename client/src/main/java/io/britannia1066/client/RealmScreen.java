@@ -24,7 +24,7 @@ final class RealmScreen extends Screen {
     private final List<Placed> placed=new ArrayList<>();
     private final List<Heading> headings=new ArrayList<>();
     private final List<Nav> nav=new ArrayList<>();
-    private int top=48,bottom=29,left,contentW,total,cols,ticks,sinceClick,scroll;
+    private int top=52,bottom=10,left,contentW,total,cols,ticks,sinceClick,scroll;
     private TextFieldWidget nameField;
     RealmScreen(JsonObject data){super(Text.literal(RealmClient.str(data,"title")));update(data);}
     boolean same(JsonObject next){return RealmClient.str(data,"kind").equals(RealmClient.str(next,"kind"))&&RealmClient.str(data,"context").equals(RealmClient.str(next,"context"));}
@@ -39,7 +39,7 @@ final class RealmScreen extends Screen {
     @Override public boolean shouldPause(){return false;}
     @Override protected void init(){
         nameField=null;layout();
-        if(kind().equals("FOUND")){int fieldW=Math.min(180,width-30);nameField=new TextFieldWidget(textRenderer,(width-fieldW)/2,height-46,fieldW,18,Text.literal("村庄名称"));nameField.setMaxLength(20);nameField.setPlaceholder(Text.literal("输入村庄名称"));addDrawableChild(nameField);setInitialFocus(nameField);}
+        if(kind().equals("FOUND")){int fieldW=Math.min(180,width-30);nameField=new TextFieldWidget(textRenderer,(width-fieldW)/2,height-26,fieldW,18,Text.literal("村庄名称"));nameField.setMaxLength(20);nameField.setPlaceholder(Text.literal("输入村庄名称"));addDrawableChild(nameField);setInitialFocus(nameField);}
     }
     private List<OrderedText> wrap(String text,int w){return textRenderer.wrapLines(Text.literal(text),Math.max(12,w));}
     private String localize(String s){
@@ -49,7 +49,7 @@ final class RealmScreen extends Screen {
         }return s;
     }
     private void layout(){
-        placed.clear();headings.clear();nav.clear();bottom=kind().equals("FOUND")?52:29;
+        placed.clear();headings.clear();nav.clear();bottom=kind().equals("FOUND")?34:10;
         left=width>=455?120:12;contentW=Math.max(100,width-left-16);cols=kind().equals("HELP")?Math.max(1,contentW/245):kind().equals("STYLE")?Math.max(1,Math.min(3,contentW/130)):Math.max(1,Math.min(3,contentW/153));
         int cw=(contentW-(cols-1)*8)/cols;int y=8;
         Map<String,List<Card>> groups=new LinkedHashMap<>();for(Card card:cards)groups.computeIfAbsent(card.section,k->new ArrayList<>()).add(card);
@@ -61,7 +61,7 @@ final class RealmScreen extends Screen {
                 for(int j=0;j<cols&&i+j<group.size();j++){
                     Card card=group.get(i+j);List<OrderedText> title=wrap(card.name,cw-43),lines=new ArrayList<>();
                     for(String lore:card.lore)lines.addAll(wrap(localize(lore),cw-16));
-                    int h=Math.max(48,Math.max(31,title.size()*11+13)+lines.size()*11+(bar(card)!=null?11:0)+(card.action?15:8));
+                    int h=Math.max(50,Math.max(35,title.size()*11+13)+lines.size()*11+(bar(card)!=null?11:0)+(card.action?17:8));
                     row.add(new Placed(card,left+j*(cw+8),y,cw,h,title,lines));rowH=Math.max(rowH,h);
                 }
                 for(Placed p:row)placed.add(new Placed(p.card,p.x,p.y,p.w,rowH,p.name,p.lines));y+=rowH+8;
@@ -82,23 +82,30 @@ final class RealmScreen extends Screen {
         try{ItemStack icon=new ItemStack(Registries.ITEM.get(Identifier.ofVanilla(card.material.toLowerCase(Locale.ROOT))));g.drawItem(icon,x+4,y+4);}catch(RuntimeException ignored){}
     }
     private void card(DrawContext g,Placed p,int mx,int my){
-        int y=top+p.y-scroll;if(y+p.h<top||y>height-bottom)return;Card c=p.card;
+        int y=top+p.y-scroll;if(y+p.h<=top||y>=height-bottom)return;Card c=p.card;
         boolean hover=c.action&&mx>=p.x&&mx<p.x+p.w&&my>=y&&my<y+p.h&&my>=top&&my<height-bottom;
         rect(g,p.x,y,p.w,p.h,hover?0xff354439:CARD,hover?GOLD_BRIGHT:EDGE);
         g.fill(p.x+1,y+1,p.x+p.w-1,y+3,c.action?0xff9b8050:0xff546953);
-        icon(g,c,p.x+7,y+7);int yy=y+8;
+        if(y+7>=top&&y+32<=height-bottom)icon(g,c,p.x+7,y+7);int yy=y+8;
         for(OrderedText t:p.name){g.drawText(textRenderer,t,p.x+39,yy,c.action?GOLD_BRIGHT:INK,false);yy+=11;}
         yy=Math.max(y+35,yy+5);
         for(OrderedText line:p.lines){g.drawText(textRenderer,line,p.x+8,yy,DIM,false);yy+=11;}
         int[] b=bar(c);if(b!=null){int x=p.x+8,w=p.w-16;g.fill(x,yy+1,x+w,yy+6,0xff101c17);g.fill(x,yy+1,x+w*b[0]/100,yy+6,b[0]<25?0xffbd6659:b[1]==0?0xff76ad79:0xffd3ad66);yy+=11;}
         if(c.action){int bx=p.x+8,by=y+p.h-13;g.fill(bx,by,p.x+p.w-8,by+1,0xff746347);label(g,hover?"选择  ›":"可操作  ›",bx,by+3,GOLD);}
     }
+    private int controlWidth(){return Math.min(62,Math.max(38,(width-16)/3));}
+    private int controlX(int i){return width-6-(3-i)*(controlWidth()+3);}
+    private int controlY(){return top-21;}
     private void header(DrawContext g,int mx,int my){
         g.fill(0,0,width,top,0xff222a22);g.fill(0,top-2,width,top,0xff8a704a);
-        label(g,"BRITANNIA 1066",14,7,GOLD);String title=RealmClient.str(data,"title");label(g,truncate(title,width-28),14,20,GOLD_BRIGHT);
-        String resource="金币 "+RealmClient.str(RealmClient.hud,"coins")+"   ·   声望 "+RealmClient.str(RealmClient.hud,"prestige");
-        if(width>=345)label(g,resource,Math.max(130,width-18-textRenderer.getWidth(resource)),7,GOLD);
-        g.fill(14,34,width-14,35,0xff726247);label(g,"领地总览 P  ·  滚轮浏览  ·  ESC 返回游戏",14,37,DIM);
+        label(g,"BRITANNIA 1066",10,5,GOLD);
+        String title=RealmClient.str(data,"title");label(g,truncate(title,width-20),10,17,GOLD_BRIGHT);
+        String resource="金币 "+RealmClient.str(RealmClient.hud,"coins")+" · 声望 "+RealmClient.str(RealmClient.hud,"prestige");
+        if(width>=345)label(g,truncate(resource,width-145),Math.max(135,width-10-textRenderer.getWidth(resource)),5,GOLD);
+        String[] names={"总览","刷新","关闭"};
+        for(int i=0;i<3;i++){int x=controlX(i),y=controlY(),w=controlWidth();boolean h=mx>=x&&mx<x+w&&my>=y&&my<y+17;rect(g,x,y,w,17,i==2?0xff362b27:0xff26392f,h?GOLD:EDGE);g.drawCenteredTextWithShadow(textRenderer,names[i],x+w/2,y+4,GOLD);}
+        int available=controlX(0)-15;
+        if(available>30)label(g,truncate("滚轮浏览 · ESC退出",available),10,controlY()+4,DIM);
     }
     @Override public void render(DrawContext g,int mx,int my,float delta){
         g.fill(0,0,width,height,BG);header(g,mx,my);
@@ -112,17 +119,14 @@ final class RealmScreen extends Screen {
         g.disableScissor();
         if(maxScroll()>0){int h=height-top-bottom;int thumb=Math.max(13,h*h/Math.max(h,total));int y=top+(h-thumb)*scroll/maxScroll();g.fill(width-7,top,width-4,height-bottom,0xff27362a);g.fill(width-7,y,width-4,y+thumb,GOLD);}
         g.fill(0,height-bottom,width,height,0xff222a22);g.fill(0,height-bottom,width,height-bottom+1,0xff796443);
-        int fy=height-24;rect(g,10,fy,65,17,0xff26392f,mx>=10&&mx<75&&my>=fy&&my<fy+17?GOLD:EDGE);g.drawCenteredTextWithShadow(textRenderer,"总览",42,fy+4,GOLD);
-        rect(g,width-138,fy,60,17,0xff26392f,EDGE);g.drawCenteredTextWithShadow(textRenderer,"刷新",width-108,fy+4,GOLD);
-        rect(g,width-73,fy,63,17,0xff362b27,EDGE);g.drawCenteredTextWithShadow(textRenderer,"返回游戏",width-42,fy+4,GOLD);
         super.render(g,mx,my,delta);
     }
     @Override public void tick(){if(++ticks%100==0&&ticks-sinceClick>60&&Set.of("VILLAGE","PEOPLE","PERSON","BUILD","TREASURY","HUB").contains(kind()))RealmClient.refresh(token());}
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){scroll=Math.max(0,Math.min(maxScroll(),scroll-(int)Math.round(vertical*44)));return true;}
     @Override public boolean mouseClicked(double x,double y,int button){
         if(button==0){
-            sinceClick=ticks;int fy=height-24;
-            if(y>=fy&&y<fy+17){if(x>=10&&x<75){RealmClient.hub();return true;}if(x>=width-138&&x<width-78){RealmClient.refresh(token());return true;}if(x>=width-73&&x<width-10){close();return true;}}
+            sinceClick=ticks;
+            if(y>=controlY()&&y<controlY()+17){for(int i=0;i<3;i++)if(x>=controlX(i)&&x<controlX(i)+controlWidth()){if(i==0)RealmClient.hub();else if(i==1)RealmClient.refresh(token());else close();return true;}}
             for(Nav n:nav)if(n.contains(x,y)){scroll=Math.max(0,Math.min(maxScroll(),n.target));return true;}
             if(y>=top&&y<height-bottom)for(Placed p:placed){int py=top+p.y-scroll;if(x>=p.x&&x<p.x+p.w&&y>=py&&y<py+p.h&&p.card.action){
                 if(kind().equals("FOUND")&&p.card.slot==13&&nameField!=null)RealmClient.found(token(),nameField.getText());else RealmClient.click(token(),p.card.slot);return true;

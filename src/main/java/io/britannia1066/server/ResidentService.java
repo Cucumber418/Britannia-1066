@@ -37,7 +37,7 @@ final class ResidentService implements Listener {
         Bukkit.getScheduler().runTaskTimer(plugin,this::sync,60,200);
         Bukkit.getScheduler().runTaskTimer(plugin,this::act,80,30);
     }
-    private World world(){return Bukkit.getWorld(plugin.getConfig().getString("world","britannia_geographic"));}
+    private World world(){return Bukkit.getWorld(plugin.getConfig().getString("world","britannia_organic"));}
     private String village(Entity e){return e.getPersistentDataContainer().get(residentKey,PersistentDataType.STRING);}
     private boolean loaded(World w,Site s){for(int x=Math.floorDiv(s.x()-R,16);x<=Math.floorDiv(s.x()+R,16);x++)for(int z=Math.floorDiv(s.z()-R,16);z<=Math.floorDiv(s.z()+R,16);z++)if(!w.isChunkLoaded(x,z))return false;return true;}
     private Person person(Villager v){
@@ -102,7 +102,7 @@ final class ResidentService implements Listener {
     private Location safe(World w,Site s,int x,int z){
         for(int i=0;i<20;i++){int xx=x+(i==0?0:(i*17%9)-4),zz=z+(i==0?0:(i*11%9)-4);
             if(Math.abs(xx-s.x())>R-2||Math.abs(zz-s.z())>R-2||!w.isChunkLoaded(Math.floorDiv(xx,16),Math.floorDiv(zz,16)))continue;
-            int y=Math.min(w.getMaxHeight()-2,w.getHighestBlockYAt(xx,zz)+1);
+            int y=Math.min(w.getMaxHeight()-2,s.generated()?geography.elevation(xx,zz)+1:w.getHighestBlockYAt(xx,zz)+1);
             Block ground=w.getBlockAt(xx,y-1,zz);
             if(!ground.getType().isSolid()||ground.getType().name().contains("LEAVES")||ground.getType()==Material.HAY_BLOCK||ground.getType()==Material.WATER)continue;
             if(w.getBlockAt(xx,y,zz).isPassable()&&w.getBlockAt(xx,y+1,zz).isPassable())return new Location(w,xx+.5,y,zz+.5);
@@ -118,6 +118,7 @@ final class ResidentService implements Listener {
         if(p.job()==Job.FARMER){
             var farms=realm.villages().construction().orders(s.id()).stream().filter(o->o.complete()&&o.type()==Construction.Type.FARM).toList();
             if(!farms.isEmpty()){var farm=farms.get(p.slot()%farms.size());return safe(w,s,farm.x(),farm.z()+5);}
+            if(s.generated()){var fields=geography.layout(s.id()).fields();if(!fields.isEmpty()){var approach=fields.get(p.slot()%fields.size()).approach();return safe(w,s,approach.x(),approach.z());}}
         }
         if(p.job()==Job.BUILDER){
             Construction.Order order=realm.villages().construction().current(s.id());
@@ -125,6 +126,7 @@ final class ResidentService implements Listener {
         }
         int[][] sites={{13,16},{-29,2},{-8,15},{-7,7},{6,6},{6,-5},{0,21},{2,8}};
         int[] off=sites[p.job().ordinal()];
+        if(s.generated()&&geography.layout(s.id()).kind()==SettlementLayout.Kind.FARMSTEAD)off=new int[]{(p.slot()%3)*3-3,8};
         if(p.job()==Job.GUARD){int[][] patrol={{0,-23},{22,0},{0,23},{-22,0}};off=patrol[(int)((a.step/8+p.slot())%4)];}
         return safe(w,s,s.x()+off[0]+(p.slot()%3)-1,s.z()+off[1]);
     }
@@ -167,11 +169,11 @@ final class ResidentService implements Listener {
     }
     private void farm(World w,Site s,Villager v,Person p){
         int done=0,budget=1+p.aptitude(Job.FARMER)/45;
-        List<int[]> fields=new ArrayList<>();if(s.generated())fields.add(new int[]{s.x()+5,s.z()+17,s.x()+21,s.z()+23});
+        List<int[]> fields=new ArrayList<>();if(s.generated())for(var f:geography.layout(s.id()).fields())fields.add(new int[]{f.x1(),f.z1(),f.x2(),f.z2()});
         for(var o:realm.villages().construction().orders(s.id()))if(o.complete()&&o.type()==Construction.Type.FARM)fields.add(new int[]{o.x()-3,o.z()-4,o.x()+3,o.z()+4});
         for(int[] f:fields)for(int x=f[0];x<=f[2]&&done<budget;x++)for(int z=f[1];z<=f[3]&&done<budget;z++){
             if(Math.pow(x-v.getLocation().getX(),2)+Math.pow(z-v.getLocation().getZ(),2)>50||realm.protectedBlock(x,z))continue;
-            int y=w.getHighestBlockYAt(x,z);for(int yy=y;yy<=y+1;yy++){
+            int y=w.getHighestBlockYAt(x,z);for(int yy=y-1;yy<=y+1;yy++){
                 Block b=w.getBlockAt(x,yy,z);
                 if(b.getBlockData() instanceof Ageable a&&(b.getType()==Material.WHEAT||b.getType()==Material.CARROTS||b.getType()==Material.POTATOES||b.getType()==Material.BEETROOTS)&&a.getAge()==a.getMaximumAge()){
                     a.setAge(0);b.setBlockData(a,false);done++;break;

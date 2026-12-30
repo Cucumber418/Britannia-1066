@@ -19,7 +19,7 @@ final class EcologyPopulator extends BlockPopulator {
             Ecology.Zone here=Ecology.zone(g,x,z,y-1);
             if(Terrain.settlement(g,x,z)!=null||Ecology.trees(here)==0||!r.isInRegion(x,y,z)||r.getType(x,y,z)!=Material.AIR||!r.getType(x,y-1,z).isSolid())continue;
             // Prevent canopies from invading planned villages. Native features create natural branches, logs and leaf shapes.
-            boolean near=false;for(var c:g.counties())if(Math.abs(x-c.x())<41&&Math.abs(z-c.z())<41){near=true;break;}if(near)continue;
+            boolean near=false;for(int dx=-5;dx<=5&&!near;dx+=5)for(int dz=-5;dz<=5;dz+=5)if(Terrain.settlement(g,x+dx,z+dz)!=null){near=true;break;}if(near)continue;
             TreeType tree=switch(here){
                 case TAIGA -> random.nextBoolean()?TreeType.REDWOOD:TreeType.TALL_REDWOOD;
                 case BIRCH_FOREST -> random.nextBoolean()?TreeType.BIRCH:TreeType.TALL_BIRCH;

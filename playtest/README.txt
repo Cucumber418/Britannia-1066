@@ -1,12 +1,12 @@
 BRITANNIA 1066 / 不列颠1066
-v0.6.0 本地测试服（Windows、macOS、Linux）
+v0.7.0 本地测试服（Windows、macOS、Linux）
 
 快速开始
 1. 先安装 Java 21（https://adoptium.net/temurin/releases/?version=21）。
    Minecraft 客户端须为正版 Java Edition 1.21.4。
-2. 将本 ZIP 完整解压到一个全新的文件夹。v0.6.0 地理坐标改变，不得覆盖旧存档。
+2. 将本 ZIP 完整解压到一个全新的文件夹。v0.7.0 地理坐标改变，不得覆盖旧存档。
    客户端必须安装 Fabric Loader（游戏版本 1.21.4，Loader 0.16.10 或兼容版本），
-   Fabric API 1.21.4 及 britannia1066-client-0.6.0.jar。
+   Fabric API 1.21.4 及 britannia1066-client-0.7.0.jar。
    Fabric 安装器：https://fabricmc.net/use/installer/
    Fabric API：https://modrinth.com/mod/fabric-api/versions?g=1.21.4
    将客户端 JAR 和 Fabric API 放入 Minecraft 的 mods 文件夹，启动 Fabric 配置。
@@ -26,7 +26,8 @@ v0.6.0 本地测试服（Windows、macOS、Linux）
 这是本地体验版本，不是可以直接对外开放运营的服务器。
 
 体验指南
- - 按 P 打开统一领地总览；右键地图直接进入高清战略地图。
+ - 按 O 打开统一领地总览（按键设置可重绑），也可输入 /realm panel；右键地图直接进入高清战略地图，点击总览可进入管理界面。
+ - 聚落改为小农舍、小村、庄园及市镇；地基逐栋平整，村庄不再统一围墙。伦敦位于泰晤士河北岸。
  - 地图可拖动、滚轮缩放、切换地形/政治/经济/军事视图和行政层级。
  - 村庄公告栏可查看居民名册。右键村民查看姓名、体力、适性与职责。
  - 村庄管理者可指派职业、在平坦空地提交建造任务并选择风格；材料存入村庄仓库。

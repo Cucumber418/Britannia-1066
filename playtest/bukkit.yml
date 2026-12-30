@@ -1,5 +1,5 @@
 settings:
   allow-end: false
 worlds:
-  britannia_geographic:
+  britannia_organic:
     generator: Britannia1066

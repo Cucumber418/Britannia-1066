@@ -35,7 +35,28 @@ public final class CoreTests {
         queue.replace(c,order.step());Properties cp=new Properties();queue.save(cp);Construction cq=new Construction();cq.load(cp);check(cq.current(c).progress()==1&&cq.current(c).style()==Construction.Style.STONE,"construction persistence");
 
         var ve=new VillageEconomy(g);String kingdom=g.title(d).parent();
-        check(ve.village(c).population()==12&&ve.village(c).capacity()==20,"village initial housing");
+        var londonPlan=g.layout(c);
+        int initialPop=ve.village(c).population(),initialFood=ve.village(c).food();
+        check(initialPop==londonPlan.population()&&ve.village(c).capacity()==londonPlan.beds()*2&&ve.village(c).plots()==londonPlan.plots(),"initial economy uses physical buildings and fields");
+        int farms=0,homes=0;Set<Integer> counts=new HashSet<>();
+        for(var site:g.settlements()){
+            var layout=g.layout(site.id());counts.add(layout.houses());
+            if(layout.kind()==SettlementLayout.Kind.FARMSTEAD){farms++;check(layout.houses()<=2,"farmstead has at most two cottages");}
+            if(site.primary())check(layout.manor()!=null&&r.castle(site.id()).bounds().equals(layout.manor().bounds()),"castle follows actual manor "+site.id());
+            for(var bld:layout.buildings()){
+                var bounds=bld.bounds();homes++;
+                for(int bx=bounds.x1();bx<=bounds.x2();bx++)for(int bz=bounds.z1();bz<=bounds.z2();bz++)
+                    check(g.landAt(bx,bz)!=null&&Terrain.lake(g,bx,bz)==null&&!Terrain.river(bx,bz)&&g.elevation(bx,bz)==bld.floor(),"dry level house "+site.id());
+            }
+            for(var field:layout.fields())for(int bx=field.x1();bx<=field.x2();bx++)for(int bz=field.z1();bz<=field.z2();bz++)
+                check(g.landAt(bx,bz)!=null&&Terrain.lake(g,bx,bz)==null&&!Terrain.river(bx,bz)&&g.elevation(bx,bz)==field.floor(),"dry farm "+site.id());
+        }
+        check(farms>=25&&counts.size()>=5&&londonPlan.houses()>5,"settlement scale variety");
+        int londonRiver=0;
+        for(int xx=g.county(c).x()-60;xx<=g.county(c).x()+60;xx++)for(int zz=g.county(c).z()-60;zz<=g.county(c).z()+60;zz++)
+            if(Terrain.river(xx,zz)){londonRiver++;check(Terrain.settlement(g,xx,zz)==null||!londonPlan.entranceOrPlot(xx,zz),"Thames channel not occupied");}
+        check(londonRiver>100&&g.county(c).z()<ReliefGrid.z(51.51),"London lies north of flowing Thames and near it");
+        System.out.println("Settlement plan: "+g.settlements().size()+" sites; "+farms+" farmsteads; "+homes+" buildings; "+londonRiver+" Thames channel columns near London");
         check(ve.at(g.county(c).x(),g.county(c).z()).id().equals(c),"physical village radius");
         check(ve.at(g.county(c).x()+49,g.county(c).z())==null,"no countryside activity tax");
         ve.activity(c,true,10,100);
@@ -47,13 +68,13 @@ public final class CoreTests {
         check(independent.treasury(c).balance()==800,"secondary village taxes county");
         check(independent.claim(a,hamlet.id())&&independent.owned(a)==1,"village ownership");
         check(!independent.claim(b,hamlet.id()),"no takeover of player property");
-        check(ve.village(c).food()==82&&ve.village(c).harvests()==1,"physical harvest");
+        check(ve.village(c).food()==initialFood+10&&ve.village(c).harvests()==1,"physical harvest");
         ve.activity(c,false,1,1);
         check(ve.village(c).trades()==1,"physical trade");
         long total=ve.treasury(c).balance()+ve.treasury(d).balance()+ve.treasury(kingdom).balance();
         check(total==1010,"tax conservation and fractions");
-        ve.infrastructure(c,6,12,120);ve.advanceDay();
-        check(ve.village(c).population()>12,"housing and food trigger immigration");
+        ve.infrastructure(c,12,initialPop+4,180);ve.advanceDay();
+        check(ve.village(c).population()>initialPop,"housing and food trigger immigration");
         int pop=ve.village(c).population();ve.infrastructure(c,0,0,120);ve.advanceDay();
         check(ve.village(c).population()==pop,"insufficient housing stops immigration");
         ve.infrastructure(c,0,0,0);for(int i=0;i<30;i++)ve.advanceDay();

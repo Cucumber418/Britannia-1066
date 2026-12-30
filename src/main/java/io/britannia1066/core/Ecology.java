@@ -6,9 +6,9 @@ public final class Ecology {
     private Ecology(){}
     public static Zone zone(Geography g,int x,int z,int h){
         if(g.landAt(x,z)==null)return h<45?Zone.DEEP_OCEAN:Zone.OCEAN;
-        if(Terrain.settlement(g,x,z)!=null)return Zone.PLAINS;
         if(Terrain.lake(g,x,z)!=null)return Zone.LAKE;
         if(h<112&&Terrain.river(x,z))return Zone.RIVER;
+        if(Terrain.settlement(g,x,z)!=null)return Zone.PLAINS;
         if(h<=66)return Zone.COAST;
         if(h>192)return Zone.SNOW;
         if(h>153)return Zone.ROCKY;

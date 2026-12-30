@@ -24,23 +24,23 @@ public final class Terrain {
         return Math.max(63.1,base+detail);
     }
     public static int rawHeight(Geography map,int x,int z){return (int)round(raw(map,x,z));}
-    public static Settlement settlement(Geography map,int x,int z){return map.settlementAt(x,z);}
+    public static int naturalHeight(Geography map,int x,int z){return (int)round(lakeHeight(x,z,raw(map,x,z)));}
+    public static Settlement settlement(Geography map,int x,int z){
+        for(Settlement c:map.settlementCandidates(x,z)){
+            if(abs(x-c.x())>50||abs(z-c.z())>50)continue;
+            SettlementLayout plan=map.layout(c.id());if(plan!=null&&plan.cleared(x,z))return c;
+        }return null;
+    }
     public static int height(Geography map,int x,int z){
         double h=raw(map,x,z);
         if(map.landAt(x,z)==null)return Math.min(62,(int)round(h));
         h=lakeHeight(x,z,h);
-        double weighted=h,total=1;
+        // Rivers and lake basins are never suppressed by settlement generation.
+        if(lake(map,x,z)!=null||river(x,z))return (int)round(h);
         for(Settlement c:map.settlementCandidates(x,z)){
-            int d=max(abs(x-c.x()),abs(z-c.z()));if(d>=92)continue;
-            double center=Math.max(65,raw(map,c.x(),c.z()));
-            if(d<=27)return (int)round(center);
-            // Continuous weights across overlapping village approaches; the former nearest-village
-            // switch created 20+ block vertical seams where two graded areas met.
-            double blend=1-smooth((d-27)/65.0);
-            blend*=smooth(max(0,min(1,(ReliefGrid.height(x,z)-63)/3.0)));
-            double weight=blend/Math.max(.000001,1-blend);weighted+=weight*center;total+=weight;
+            if(abs(x-c.x())>53||abs(z-c.z())>53)continue;
+            SettlementLayout p=map.layout(c.id());if(p!=null)h=p.grade(x,z,h);
         }
-        h=weighted/total;
         return (int)round(Math.max(14,Math.min(235,h)));
     }
     public record Lake(String name,int x,int z,int rx,int rz,double rotation,int surface,int depth){}
@@ -61,7 +61,7 @@ public final class Terrain {
         return d+noise(x/40.0,z/40.0)*.07;
     }
     public static Lake lake(Geography g,int x,int z){
-        if(g.landAt(x,z)==null||settlement(g,x,z)!=null)return null;
+        if(g.landAt(x,z)==null)return null;
         for(Lake l:LAKES)if(abs(x-l.x())<l.rx()+l.rz()&&abs(z-l.z())<l.rx()+l.rz()&&lakeDistance(l,x,z)<1)return l;
         return null;
     }
@@ -89,21 +89,30 @@ public final class Terrain {
     public static boolean entrance(int x,int y,int z,int surface,boolean town){return false;}
     // Geographic drainage corridors: simplified historic course at the shared projection.
     private static final double[][] RIVERS={
-        {51.70,-2.02,51.75,-1.26,51.46,-.97,51.51,-.13,51.47,.48,51.50,.83}, // Thames
+        {51.70,-2.02,51.75,-1.26,51.46,-.97,51.49,-.30,51.507,-.09,51.50,.08,51.47,.48,51.50,.83}, // Thames
         {52.47,-3.65,52.71,-2.75,52.19,-2.22,51.87,-2.24,51.63,-2.63}, // Severn
         {53.03,-2.19,52.92,-1.47,53.06,-.81,53.55,-.72,53.70,.05}, // Trent
         {55.47,-3.73,55.67,-3.98,55.86,-4.25,55.94,-4.66}, // Clyde
         {54.08,-7.95,53.95,-8.01,53.42,-8.01,53.00,-8.19,52.66,-8.62,52.63,-9.20} // Shannon
     };
-    public static boolean river(int x,int z){
+    private record Segment(double x,double z,double dx,double dz,double length){}
+    private static final java.util.List<Segment> CHANNELS=channels();
+    private static java.util.List<Segment> channels(){
+        var result=new java.util.ArrayList<Segment>();
         for(double[] river:RIVERS)for(int i=0;i+3<river.length;i+=2){
             double ax=ReliefGrid.x(river[i+1]),az=ReliefGrid.z(river[i]),dx=ReliefGrid.x(river[i+3])-ax,dz=ReliefGrid.z(river[i+2])-az;
-            if(abs(x-ax)>abs(dx)+12||abs(z-az)>abs(dz)+12)continue;
-            double t=max(0,min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz)));
-            double dd=hypot(x-ax-t*dx,z-az-t*dz);
-            if(dd<2.1+Math.abs(noise(x/55.0,z/55.0))*1.5)return true;
-        }return false;
+            result.add(new Segment(ax,az,dx,dz,dx*dx+dz*dz));
+        }return java.util.List.copyOf(result);
     }
+    public static double riverDistance(int x,int z){
+        double best=1000;
+        for(Segment s:CHANNELS){
+            if(x<min(s.x,s.x+s.dx)-20||x>max(s.x,s.x+s.dx)+20||z<min(s.z,s.z+s.dz)-20||z>max(s.z,s.z+s.dz)+20)continue;
+            double t=max(0,min(1,((x-s.x)*s.dx+(z-s.z)*s.dz)/s.length));
+            best=min(best,hypot(x-s.x-t*s.dx,z-s.z-t*s.dz));
+        }return best;
+    }
+    public static boolean river(int x,int z){return riverDistance(x,z)<2.1+abs(noise(x/55.0,z/55.0))*1.5;}
     public enum Ore{NONE,COAL,COPPER,IRON,GOLD,LAPIS,DIAMOND}
     public static Ore ore(int x,int y,int z){
         int a=floorDiv(x,8),b=floorDiv(y,7),c=floorDiv(z,8);long h=hash(a,b,c);

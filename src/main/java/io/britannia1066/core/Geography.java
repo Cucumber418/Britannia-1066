@@ -14,6 +14,8 @@ public final class Geography {
     }
     public record Settlement(String id,String county,String name,int x,int z,boolean primary){}
     private final List<Settlement> settlements=new ArrayList<>();
+    private final Map<String,SettlementLayout> layouts=new LinkedHashMap<>();
+    public SettlementLayout layout(String id){return layouts.get(id);}
     private final Map<Long,List<Settlement>> nearbySettlements=new HashMap<>();
     public List<Settlement> settlements(){return Collections.unmodifiableList(settlements);}
     private static long cell(int x,int z){return ((long)Math.floorDiv(x,128)<<32)^(Math.floorDiv(z,128)&0xffffffffL);}
@@ -54,7 +56,7 @@ public final class Geography {
         duchy("d_gwynedd","圭内斯","k_wales"); duchy("d_deheubarth","德赫巴思","k_wales");
         duchy("d_ulster","阿尔斯特","k_ireland"); duchy("d_connacht","康诺特","k_ireland");
         duchy("d_leinster","伦斯特","k_ireland"); duchy("d_munster","芒斯特","k_ireland");
-        county("c_london","伦敦","d_kent","britain",51.507,-0.128);
+        county("c_london","伦敦","d_kent","britain",51.535,-0.105);
         county("c_kent","肯特","d_kent","britain",51.28,1.08);
         county("c_sussex","苏塞克斯","d_kent","britain",50.86,-0.85);
         county("c_wessex","温彻斯特","d_wessex","britain",51.063,-1.31);
@@ -105,18 +107,27 @@ public final class Geography {
             addSettlement(new Settlement(c.id(),c.id(),title(c.id()).name().replace("伯爵领","")+"聚落",c.x(),c.z(),true));
         }
         for(County c:counties){
-            for(int n=0;n<2;n++){
+            int number=2+(Math.floorMod(Terrain.hash(c.x(),71,c.z()),5)==0?1:0);
+            for(int n=0;n<number;n++){
                 for(int attempt=0;attempt<85;attempt++){
                     long hash=Terrain.hash(c.x(),n*100+attempt,c.z());double angle=Math.floorMod(hash,360)*Math.PI/180;
                     int distance=130+Math.floorMod(hash>>>12,340),x=c.x()+(int)(Math.cos(angle)*distance),z=c.z()+(int)(Math.sin(angle)*distance);
                     County candidate=countyAt(x,z);
-                    if(candidate==null||!candidate.id().equals(c.id())||Terrain.lake(this,x,z)!=null||landAt(x-36,z)==null||landAt(x+36,z)==null||landAt(x,z-36)==null||landAt(x,z+36)==null||landAt(x-36,z-36)==null||landAt(x+36,z+36)==null||landAt(x-36,z+36)==null||landAt(x+36,z-36)==null)continue;
+                    if(candidate==null||!candidate.id().equals(c.id())||!dryCenter(x,z,12))continue;
+                    if(Terrain.naturalHeight(this,x,z)>140)continue;
                     if(settlements.stream().anyMatch(t->Math.abs(t.x()-x)<107&&Math.abs(t.z()-z)<107))continue;
                     String base=title(c.id()).name().replace("伯爵领","");
-                    addSettlement(new Settlement("v_"+c.id().substring(2)+"_"+(n+1),c.id(),base+(n==0?"绿野村":"河谷村"),x,z,false));break;
+                    addSettlement(new Settlement("v_"+c.id().substring(2)+"_"+(n+1),c.id(),base+new String[]{"田庄","小丘村","溪畔村"}[n],x,z,false));break;
                 }
             }
         }
+        for(Settlement site:settlements)layouts.put(site.id(),SettlementLayout.plan(this,site));
+    }
+    private boolean dryCenter(int x,int z,int radius){
+        int lo=300,hi=0;
+        for(int a=-radius;a<=radius;a+=3)for(int b=-radius;b<=radius;b+=3){
+            if(!SettlementLayout.dry(this,x+a,z+b,1))return false;int h=Terrain.naturalHeight(this,x+a,z+b);lo=Math.min(lo,h);hi=Math.max(hi,h);
+        }return hi-lo<=5;
     }
     private static List<Point> points(int... a) {
         List<Point> p=new ArrayList<>(); for(int i=0;i<a.length;i+=2)p.add(new Point(a[i],a[i+1])); return List.copyOf(p);
@@ -131,7 +142,8 @@ public final class Geography {
         // Historic seats may lie on an estuary or steep slope at this compressed scale.
         // Relocate only the Minecraft settlement footprint to the nearest suitable inland site.
         for(int dx=-120;dx<=120;dx+=8)for(int dz=-120;dz<=120;dz+=8){
-            int a=x+dx,b=z+dz;if(!landId.equals(landAt(a,b)))continue;
+            int a=x+dx,b=z+dz;if(!landId.equals(landAt(a,b))||!dryCenter(a,b,12))continue;
+            if(id.equals("c_london")&&b>ReliefGrid.z(51.532))continue;
             boolean ok=true;double lo=Double.POSITIVE_INFINITY,hi=0;
             for(int i=-30;i<=30;i+=15)for(int j=-30;j<=30;j+=15){
                 if(!landId.equals(landAt(a+i,b+j))){ok=false;break;}double h=ReliefGrid.height(a+i,b+j);lo=Math.min(lo,h);hi=Math.max(hi,h);
@@ -141,7 +153,7 @@ public final class Geography {
             double score=Math.hypot(dx,dz)+(hi-lo)*1.6;if(score<best){best=score;bx=a;bz=b;}
         }
         if(!Double.isFinite(best)){
-            for(int dx=-170;dx<=170;dx+=5)for(int dz=-170;dz<=170;dz+=5){int a=x+dx,b=z+dz;if(!landId.equals(landAt(a,b)))continue;double score=Math.hypot(dx,dz);if(score<best){best=score;bx=a;bz=b;}}
+            for(int dx=-170;dx<=170;dx+=5)for(int dz=-170;dz<=170;dz+=5){int a=x+dx,b=z+dz;if(!landId.equals(landAt(a,b))||!dryCenter(a,b,12))continue;double score=Math.hypot(dx,dz);if(score<best){best=score;bx=a;bz=b;}}
         }
         if(!Double.isFinite(best))throw new IllegalStateException("No geographic seat for "+id);
         counties.add(new County(id,landId,bx,bz));

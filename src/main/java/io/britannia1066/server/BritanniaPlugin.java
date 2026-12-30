@@ -40,12 +40,12 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         return new BritanniaGenerator(map);
     }
     @Override public void onEnable(){
-        saveDefaultConfig();playWorld=getConfig().getString("world","britannia_geographic");
-        if(!playWorld.equals("britannia_geographic")){getLogger().severe("v0.6 requires a new geographic world directory; unpack the new playtest package.");getServer().getPluginManager().disablePlugin(this);getServer().shutdown();return;}
+        saveDefaultConfig();playWorld=getConfig().getString("world","britannia_organic");
+        if(!playWorld.equals("britannia_organic")){getLogger().severe("v0.7 requires a new geographic world directory; unpack the new playtest package.");getServer().getPluginManager().disablePlugin(this);getServer().shutdown();return;}
         courtKey=new NamespacedKey(this,"court");guardKey=new NamespacedKey(this,"guard");guardOwnerKey=new NamespacedKey(this,"guard_owner");
         try{realm=Realm.load(map,statePath());}catch(Exception e){
             getLogger().severe("不能安全读取存档，拒绝启动玩法插件："+e.getMessage());
-            getServer().getPluginManager().disablePlugin(this);return;
+            getServer().getPluginManager().disablePlugin(this);getServer().shutdown();return;
         }
         getServer().getPluginManager().registerEvents(this,this);
         gate=new ClientGate(this);
@@ -191,7 +191,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         if(!inWorld(chunk.getWorld()))return;
         World w=chunk.getWorld();
         for(County c:map.counties()){
-            int sx=Math.floorDiv(c.x(),16),sz=Math.floorDiv(c.z(),16),kx=c.x()-16,kz=c.z()-10;
+            int sx=Math.floorDiv(c.x(),16),sz=Math.floorDiv(c.z(),16),kx=map.layout(c.id()).manor().x(),kz=map.layout(c.id()).manor().z();
             int cx=Math.floorDiv(kx,16),cz=Math.floorDiv(kz,16);
             if(!((chunk.getX()==sx&&chunk.getZ()==sz)||(chunk.getX()==cx&&chunk.getZ()==cz)))continue;
             if(!w.isChunkLoaded(sx,sz)||!w.isChunkLoaded(cx,cz))continue;
@@ -200,7 +200,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
                 if(Arrays.stream(area.getEntities()).anyMatch(ent->c.id().equals(ent.getPersistentDataContainer().get(courtKey,PersistentDataType.STRING))))present=true;
             if(present)continue;
             int floor=map.elevation(kx,kz);
-            if(w.getBlockAt(kx,floor,kz).getType()==Material.COBBLESTONE&&w.getBlockAt(kx,floor+1,kz).isPassable())spawnCourt(new Location(w,kx+.5,floor+1,kz+.5),c.id());
+            if(w.getBlockAt(kx,floor,kz).getType().isSolid()&&w.getBlockAt(kx,floor+1,kz).isPassable())spawnCourt(new Location(w,kx+.5,floor+1,kz+.5),c.id());
             else spawnCourt(new Location(w,c.x()+.5,w.getHighestBlockYAt(c.x(),c.z())+1,c.z()+.5),c.id());
         }
     }

@@ -46,83 +46,57 @@ public final class BritanniaGenerator extends ChunkGenerator {
                 if(ore!=Terrain.Ore.NONE)data.setBlock(x,y,z,Material.valueOf((y<0?"DEEPSLATE_":"")+ore.name()+"_ORE"));
             }
             if(lake!=null)continue;
-            if(land&&h>=sea&&h<112&&town==null&&Terrain.river(wx,wz)){data.setBlock(x,h-2,z,Material.GRAVEL);data.setBlock(x,h-1,z,Material.WATER);data.setBlock(x,h,z,Material.WATER);continue;}
-            if(land&&h>=sea&&town!=null){settlement(data,x,z,h,wx-town.x(),wz-town.z(),town.id(),town.primary());continue;}
+            if(land&&h>=sea&&h<112&&Terrain.river(wx,wz)){data.setBlock(x,h-2,z,Material.GRAVEL);data.setBlock(x,h-1,z,Material.WATER);data.setBlock(x,h,z,Material.WATER);continue;}
+            if(land&&h>=sea&&town!=null){settlement(data,x,z,h,wx,wz,map.layout(town.id()));continue;}
 
         }
     }
-    private void settlement(ChunkData d,int x,int z,int h,int dx,int dz,String id,boolean primary){
-        int ax=Math.abs(dx),az=Math.abs(dz);
-        boolean fort=primary&&java.util.Set.of("c_london","c_york","c_wessex","c_kent","c_chester","c_dublin","c_edinburgh","c_gloucester").contains(id);
-        if(fort&&Math.max(ax,az)==25&&Math.min(ax,az)>2){
-            d.setBlock(x,h,z,Material.COBBLESTONE);
-            for(int y=1;y<=4;y++)d.setBlock(x,h+y,z,Material.OAK_LOG);
-            d.setBlock(x,h+5,z,Material.OAK_FENCE);return;
+    private void settlement(ChunkData d,int x,int z,int h,int wx,int wz,SettlementLayout plan){
+        var b=plan.buildingAt(wx,wz);
+        if(b!=null){
+            int dx=wx-b.x(),dz=wz-b.z();
+            int u=switch(b.rotation()){case 0->dx;case 1->dz;case 2->-dx;default->-dz;};
+            int v=switch(b.rotation()){case 0->dz;case 1->-dx;case 2->-dz;default->dx;};
+            house(d,x,z,h,u,v,b);return;
         }
-        Material station=null;
-        if(dx==5&&dz==15)station=Material.COMPOSTER;
-        if(dx==-7&&dz==6)station=Material.SMITHING_TABLE;
-        if(dx==-7&&dz==9)station=Material.BLAST_FURNACE;
-        if(dx==6&&dz==5)station=Material.BARREL;
-        if(dx==-7&&dz==15)station=Material.STONECUTTER;
-        if(dx==-7&&dz==-5)station=Material.FLETCHING_TABLE;
-        if(dx==6&&dz==-5)station=Material.CRAFTING_TABLE;
-        if(station!=null){d.setBlock(x,h,z,Material.COBBLESTONE);d.setBlock(x,h+1,z,station);return;}
-        if(ax<=2&&az<=25||az<=2&&ax<=25){
-            d.setBlock(x,h,z,Material.DIRT_PATH);
-            if(streetLight(dx,dz)){d.setBlock(x,h+1,z,Material.OAK_FENCE);d.setBlock(x,h+2,z,Material.TORCH);}
-            return;
+        var field=plan.fieldAt(wx,wz);
+        if(field!=null){
+            d.setBlock(x,h,z,wz==field.irrigation()?Material.WATER:Material.FARMLAND);
+            if(wz!=field.irrigation()){
+                Material cropType=plan.prosperity()<52&&Math.floorMod(field.x1(),3)==0?Material.CARROTS:Material.WHEAT;
+                var crop=cropType.createBlockData();if(crop instanceof org.bukkit.block.data.Ageable a)a.setAge(a.getMaximumAge());d.setBlock(x,h+1,z,crop);
+            }return;
         }
-        // County castellum: an early timber-and-stone enclosure with a separate lord's hall.
-        if(primary&&dx>=-24&&dx<=-8&&dz>=-26&&dz<=-7){
-            int a=Math.abs(dx+16),b=Math.abs(dz+17);
-            if((a==8||b==9)&&!(dx==-16&&dz==-8)){
-                d.setBlock(x,h,z,Material.COBBLESTONE);
-                for(int y=1;y<=4;y++)d.setBlock(x,h+y,z,y<=2?Material.COBBLESTONE:Material.OAK_LOG);
-                d.setBlock(x,h+5,z,Material.OAK_FENCE);return;
-            }
-            if(house(d,x,z,h,dx+16,dz+19,4,3,true))return;
-            d.setBlock(x,h,z,Material.COBBLESTONE);return;
-        }
-        // Common hall, timber-and-thatch cottages, and fields; no post-Conquest stone keep assumed.
-        if(house(d,x,z,h,dx+11,dz+13,6,4,true))return;
-        for(int cx:new int[]{-17,10,20})for(int cz:new int[]{10,-12}){
-            if(cx==-17&&cz==-12)continue;
-            if(house(d,x,z,h,dx-cx,dz-cz,3,4,false))return;
-        }
-        if(dx>=5&&dx<=21&&dz>=17&&dz<=23){
-            d.setBlock(x,h,z,dz==20?Material.WATER:Material.FARMLAND);
-            if(dz!=20){var crop=Material.WHEAT.createBlockData();if(crop instanceof org.bukkit.block.data.Ageable a)a.setAge(a.getMaximumAge());d.setBlock(x,h+1,z,crop);}
+        if(plan.path(wx,wz))d.setBlock(x,h,z,Material.DIRT_PATH);
+        if(plan.light(wx,wz)){
+            d.setBlock(x,h+1,z,Material.OAK_FENCE);d.setBlock(x,h+2,z,Material.TORCH);
         }
     }
-    static boolean streetLight(int dx,int dz){int ax=Math.abs(dx),az=Math.abs(dz);return (ax==2&&(az==7||az==14||az==21))||(az==2&&(ax==7||ax==14||ax==21));}
-    private boolean house(ChunkData d,int x,int z,int h,int dx,int dz,int rx,int rz,boolean hall){
-        int ax=Math.abs(dx),az=Math.abs(dz);if(ax>rx+1||az>rz+1)return false;
+    private void house(ChunkData d,int x,int z,int h,int dx,int dz,SettlementLayout.Building b){
+        int rx=b.rx(),rz=b.rz(),ax=Math.abs(dx),az=Math.abs(dz);if(ax>rx+1||az>rz+1)return;
+        org.bukkit.block.BlockFace facing=switch(b.rotation()){case 0->org.bukkit.block.BlockFace.SOUTH;case 1->org.bukkit.block.BlockFace.WEST;case 2->org.bukkit.block.BlockFace.NORTH;default->org.bukkit.block.BlockFace.EAST;};
         if(ax<=rx&&az<=rz){
-            d.setBlock(x,h,z,Material.COBBLESTONE);
-            boolean wall=ax==rx||az==rz;
-            if(!wall)d.setBlock(x,h,z,Material.OAK_PLANKS);
-            else for(int i=1;i<=3;i++){
+            boolean wall=ax==rx||az==rz;d.setBlock(x,h,z,wall?Material.COBBLESTONE:Material.OAK_PLANKS);
+            if(wall)for(int i=1;i<=3;i++){
                 if(dx==0&&dz==rz&&i<=2){
                     org.bukkit.block.data.type.Door door=(org.bukkit.block.data.type.Door)Material.OAK_DOOR.createBlockData();
-                    door.setFacing(org.bukkit.block.BlockFace.SOUTH);
-                    door.setHalf(i==1?org.bukkit.block.data.Bisected.Half.BOTTOM:org.bukkit.block.data.Bisected.Half.TOP);
-                    d.setBlock(x,h+i,z,door);continue;
+                    door.setFacing(facing);door.setHalf(i==1?org.bukkit.block.data.Bisected.Half.BOTTOM:org.bukkit.block.data.Bisected.Half.TOP);d.setBlock(x,h+i,z,door);continue;
                 }
                 if(i==2&&((ax==rx&&dz==0)||(az==rz&&ax==2)))continue;
-                d.setBlock(x,h+i,z,ax==rx&&az==rz||i==1?Material.OAK_LOG:Material.OAK_PLANKS);
+                Material m=ax==rx&&az==rz?Material.OAK_LOG:b.stone()||b.hall()&&i==1?Material.COBBLESTONE:i==1?Material.OAK_LOG:Material.OAK_PLANKS;
+                d.setBlock(x,h+i,z,m);
             }
         }
-        if(!hall&&ax==1&&(dz==0||dz==1)){
+        if(!b.hall()&&(dx==-1||b.beds()==2&&dx==1)&&(dz==0||dz==1)){
             org.bukkit.block.data.type.Bed bed=(org.bukkit.block.data.type.Bed)Material.WHITE_BED.createBlockData();
-            bed.setFacing(org.bukkit.block.BlockFace.SOUTH);bed.setPart(dz==0?org.bukkit.block.data.type.Bed.Part.FOOT:org.bukkit.block.data.type.Bed.Part.HEAD);
-            d.setBlock(x,h+1,z,bed);
+            bed.setFacing(facing);bed.setPart(dz==0?org.bukkit.block.data.type.Bed.Part.FOOT:org.bukkit.block.data.type.Bed.Part.HEAD);d.setBlock(x,h+1,z,bed);
         }
         if(dx==0&&dz==-1)d.setBlock(x,h+1,z,Material.TORCH);
+        if(b.hall()&&dx==0&&dz==-2)d.setBlock(x,h+1,z,Material.CRAFTING_TABLE);
         int roof=4+Math.max(0,rz-az)/2;
-        d.setBlock(x,h+roof,z,Material.HAY_BLOCK);
+        Material roofing=b.stone()&&b.hall()?Material.SPRUCE_PLANKS:Material.HAY_BLOCK;
+        d.setBlock(x,h+roof,z,roofing);
         if(ax==rx&&az<=rz&&roof>4)for(int y=4;y<roof;y++)d.setBlock(x,h+y,z,Material.OAK_PLANKS);
-        return true;
     }
     @Override public Location getFixedSpawnLocation(World world,Random random){
         var seat=map.county("c_london");return new Location(world,seat.x()+0.5,map.elevation(seat.x(),seat.z())+1,seat.z()+3.5);

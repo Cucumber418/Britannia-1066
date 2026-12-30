@@ -58,7 +58,7 @@ public final class MedievalUI implements Listener {
     void shutdown(){active.clear();hudRevision.clear();}
     private void refresh(Player p){
         var q=realm.profile(p.getUniqueId());if(q==null||!plugin.gate().ready(p))return;
-        County c=p.getWorld().getName().equals(plugin.getConfig().getString("world","britannia_geographic"))?geography.countyAt(p.getLocation().getBlockX(),p.getLocation().getBlockZ()):null;
+        County c=p.getWorld().getName().equals(plugin.getConfig().getString("world","britannia_organic"))?geography.countyAt(p.getLocation().getBlockX(),p.getLocation().getBlockZ()):null;
         String area=c==null?"海域 · 未属领地":geography.title(geography.title(c.id()).parent()).name()+" - "+geography.title(c.id()).name();
         String key=area+"|"+q.coins()+"|"+q.prestige()+"|"+realm.economy("c_london").days();
         if(key.equals(hudRevision.get(p.getUniqueId())))return;

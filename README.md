@@ -2,11 +2,15 @@
 
 独立原创中世纪封建社会模拟 Minecraft 项目。地域依据现实不列颠群岛地理；行政边界、聚落及建筑为游戏化原创布局，不复刻其他游戏的资产。
 
-## v0.6.0 —— 地理重构与统一客户端
-- **必须使用统一 Fabric 客户端模组**：Minecraft Java 1.21.4、Fabric Loader 0.16.10 或兼容版本、匹配 Fabric API 及 `britannia1066-client-0.6.0.jar`。服务端仍为 Paper 1.21.4，登录后校验客户端协议；不兼容或缺少模组无法游玩。不要将客户端模组放入服务器 plugins。
-- **必须从全新体验包目录启动**：新投影重新定位海岸、地形、聚落和领地，不能兼容旧地块与存档。保留旧目录，不要直接替换旧插件。新版世界名 britannia_geographic，旧 realm.properties 被明确拒绝。
+## v0.7.0 —— 自然聚落与界面修复
+- 领地总览默认 O（不再占用原版 P 社交菜单），可在按键设置重绑；右键战略地图里的总览或 /realm panel 也能打开。
+- 操作按钮移到顶栏，底部不再覆盖卡片，内容独立滚动。
+- 依据坡度、海岸、河流与湖泊逐栋选址，农舍1–2间，小村2–4间，首府才有领主大厅。取消统一城墙和十字路模板，房舍不同方向、独立地基、窄路和小农田。经济人口按实际床位、农田和房屋初始化。
+- 伦敦中心改在泰晤士河北侧，河道优先生成，不被村落抹平。真实地理依然为游戏尺度近似。
+- **必须使用统一 Fabric 客户端模组**：Minecraft Java 1.21.4、Fabric Loader 0.16.10 或兼容版本、匹配 Fabric API 及 `britannia1066-client-0.7.0.jar`。服务端仍为 Paper 1.21.4，登录后校验客户端协议；不兼容或缺少模组无法游玩。不要将客户端模组放入服务器 plugins。
+- **必须从全新体验包目录启动**：新投影重新定位海岸、地形、聚落和领地，不能兼容旧地块与存档。保留旧目录，不要直接替换旧插件。新版世界名 britannia_organic，旧 realm.properties 被明确拒绝。
 - NOAA ETOPO1 真实海陆与高程统一投影、连续坡度约束、缓和的聚落过渡和六处湖盆，关闭人工竖井；山高按 Minecraft 游戏尺度压缩，行政边界仍为近似，不是精确历史 GIS。
-- 原创中世纪暗绿与黄铜界面：按 P 打开总览；出生、宫廷、村庄人口、居民个人职业适性与体力、建筑样式与建造队列、金库、内阁与帮助统一入原生客户端菜单。点击事件由服务端验证，实物交易和仓库沿用 Minecraft 原版交互。
+- 原创中世纪暗绿与黄铜界面：按 O 打开总览；出生、宫廷、村庄人口、居民个人职业适性与体力、建筑样式与建造队列、金库、内阁与帮助统一入原生客户端菜单。点击事件由服务端验证，实物交易和仓库沿用 Minecraft 原版交互。
 - 右键绑定地图直接打开高分辨率战略地图，地形/政治/经济/军事、滚轮缩放、拖拽、领地信息、层级、定位及返回总览；默认关闭 HTTP 地图。
 - 模拟系统仍由服务端维护，居民现场行为和虚拟经济延续已有系统，并非完整 Fabric 服务端移植。
 - 居民和城堡使用原版生物及原创建筑；地图地形会随全新世界生成。联机需要实际测试。
@@ -46,10 +50,10 @@
 - 村庄中央公告栏显示人口、住房、粮食和综合评价；右键查看详情。交易、成熟作物的实际收获和虚拟生产形成活动价值的10%税，不额外扣除玩家物品或个人钱包。每笔新收入的20%由伯爵上缴公爵，公爵收入的15%上缴国王。以分为单位保存账本；旧存量不重复缴税。金库归属头衔，现任领主可支取个人金币。
 - 红石及相关电路组件移除：新地图无红石矿；禁用电路、配方、贸易与掉落，并逐步清理加载的旧区块。红石相关组件包括活塞、漏斗、红石火把、中继器、按钮、压力板等；普通手动木门、栅栏门、普通铁轨保留。
 - **地形更新必须使用新世界或新体验包目录**；已有区块不会重生成。不要删除原存档。
-- 真实高程来源（公共领域）：NOAA NCEI ETOPO1 via [NOAA ERDDAP](https://upwell.pfeg.noaa.gov/erddap/griddap/etopo180.html)。构建日志和插件启动日志的 `NOAA relief: true/false` 指示是否实际包含该格网。v0.6.0 改用统一真实经纬度换算，不能保留旧坐标。
+- 真实高程来源（公共领域）：NOAA NCEI ETOPO1 via [NOAA ERDDAP](https://upwell.pfeg.noaa.gov/erddap/griddap/etopo180.html)。构建日志和插件启动日志的 `NOAA relief: true/false` 指示是否实际包含该格网。v0.7.0 改用统一真实经纬度换算，不能保留旧坐标。
 
 ## 旧版本存档
-v0.6.0 地理坐标变更，不支持原地存档迁移。备份旧目录并使用全新体验包；不删除任何旧存档。
+v0.7.0 地理坐标变更，不支持原地存档迁移。备份旧目录并使用全新体验包；不删除任何旧存档。
 
 ## 技术基线
 
@@ -65,10 +69,10 @@ bash scripts/test-core.sh
 mvn -B package
 ```
 
-编译产物：`target/britannia1066-0.6.0.jar`。GitHub Actions 自动执行纯 Java 核心测试及 Maven 打包，并上传 JAR 作为流水线产物。实际启动与联机仍需验收。
+编译产物：`target/britannia1066-0.7.0.jar`。GitHub Actions 自动执行纯 Java 核心测试及 Maven 打包，并上传 JAR 作为流水线产物。实际启动与联机仍需验收。
 
 ## 一键本地体验包
-在 [GitHub Actions](https://github.com/Cucumber418/Britannia-1066/actions) 的最新成功构建中下载 `Britannia1066-Local-Playtest-v0.6.0`，解压其中的体验包。安装 Java 21 后运行对应平台的启动脚本。首次从 Paper 官方下载固定的 1.21.4 服务端；阅读 EULA 并自行同意后启动。默认只绑定 127.0.0.1:25565，不对外开放。
+在 [GitHub Actions](https://github.com/Cucumber418/Britannia-1066/actions) 的最新成功构建中下载 `Britannia1066-Local-Playtest-v0.7.0`，解压其中的体验包。安装 Java 21 后运行对应平台的启动脚本。首次从 Paper 官方下载固定的 1.21.4 服务端；阅读 EULA 并自行同意后启动。默认只绑定 127.0.0.1:25565，不对外开放。
 
 本地构建体验包：`bash scripts/build-playtest.sh`（先 Maven 打包），生成到 `build/playtest/`。启动器源码为 `playtest/Launcher.java`。自动安装不会接受协议、安装 Java 或调整网络设置。此为测试原型，尚未实机联机验收。
 
@@ -79,7 +83,7 @@ mvn -B package
 3. 构建插件，将 JAR 放进 `plugins/`。
 4. 修改 `server.properties`：
    ```ini
-   level-name=britannia_geographic
+   level-name=britannia_organic
    allow-nether=false
    enable-command-block=false
    ```
@@ -88,7 +92,7 @@ mvn -B package
    settings:
      allow-end: false
    worlds:
-     britannia_geographic:
+     britannia_organic:
        generator: Britannia1066
    ```
 6. 启动新世界，用装好统一模组的 Fabric 1.21.4 客户端连接。默认初始出生位于原型伦敦附近；首次进入选择出生地，确认后唯一一次定位到该聚落；之后禁用传送。

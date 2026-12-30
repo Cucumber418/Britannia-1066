@@ -36,7 +36,7 @@ public final class Realm {
         for(County c:map.counties()){
             var v=villages.village(c.id());
             economies.put(c.id(),new Economy(v.population(),v.food(),30,10,0,0));
-            Rect keep=new Rect(c.x()-24,c.z()-26,c.x()-8,c.z()-7);
+            Rect keep=map.layout(c.id()).manor().bounds();
             if(map.containsCounty(c.id(),keep))castles.put(c.id(),new Castle(keep,Set.of()));
         }
     }
@@ -196,7 +196,7 @@ public final class Realm {
         return Result.yes(enabled?"卫兵就地执法已开启":"卫兵就地执法已关闭");
     }
     public void save(Path path)throws IOException{
-        Properties prop=new Properties();prop.setProperty("geography.version","2");
+        Properties prop=new Properties();prop.setProperty("geography.version","3");
         owners.forEach((k,v)->prop.setProperty("owner."+k,v));
         for(Profile p:players.values()){
             String pre="player."+p.id()+".";
@@ -223,7 +223,7 @@ public final class Realm {
     public static Realm load(Geography map,Path path)throws IOException{
         Realm r=new Realm(map);if(!Files.exists(path))return r;
         Properties p=new Properties();try(InputStream in=Files.newInputStream(path)){p.load(in);}
-        if(!"2".equals(p.getProperty("geography.version")))throw new IOException("旧版地理坐标不兼容，请使用全新测试服目录；旧存档不会被覆盖。");
+        if(!"3".equals(p.getProperty("geography.version")))throw new IOException("旧版地理坐标不兼容，请使用全新测试服目录；旧存档不会被覆盖。");
         for(String id:map.titles().keySet())r.owners.put(id,p.getProperty("owner."+id,r.owner(id)));
         for(String k:p.stringPropertyNames()){
             if(k.startsWith("player.")&&k.endsWith(".name")){

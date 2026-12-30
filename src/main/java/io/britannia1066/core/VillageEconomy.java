@@ -48,7 +48,8 @@ public final class VillageEconomy {
         geography=map;
         for(var c:map.settlements()){
             sites.put(c.id(),new Site(c.id(),c.county(),c.name(),c.x(),c.z(),"npc",c.primary(),true));
-            villages.put(c.id(),new Village(c.primary()?12:8,5,10,102,72,60,0,0,0,0));
+            var plan=map.layout(c.id());int pop=plan.population(),plots=plan.plots();
+            villages.put(c.id(),new Village(pop,plan.houses(),plan.beds(),plots,pop*6,Math.min(plots*2,residents.output(c.id(),pop).food()),0,0,0,0));
         }
         for(String title:map.titles().keySet())treasuries.put(title,new Treasury(0,0,0,0,0));
     }
@@ -62,7 +63,7 @@ public final class VillageEconomy {
         return null;
     }
     public boolean canFound(int x,int z){
-        County c=geography.countyAt(x,z);return c!=null&&Terrain.lake(geography,x,z)==null&&sites.values().stream().noneMatch(s->Math.abs(s.x()-x)<150&&Math.abs(s.z()-z)<150);
+        County c=geography.countyAt(x,z);return c!=null&&Terrain.lake(geography,x,z)==null&&!Terrain.river(x,z)&&sites.values().stream().noneMatch(s->Math.abs(s.x()-x)<150&&Math.abs(s.z()-z)<150);
     }
     public Site found(UUID owner,String name,int x,int z){
         if(!canFound(x,z)||name==null||name.isBlank()||name.length()>20||name.contains(",")||name.contains(";"))return null;

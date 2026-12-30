@@ -26,6 +26,8 @@ final class RealmClient {
     static final CustomPayload.Id<UiPacket> UI=new CustomPayload.Id<>(Identifier.of("britannia","ui"));
     static final CustomPayload.Id<UiRequest> REQ=new CustomPayload.Id<>(Identifier.of("britannia","ui_request"));
     private static boolean ready;
+    private static KeyBinding overviewKey;
+    static String keyName(){return overviewKey==null?"O":overviewKey.getBoundKeyLocalizedText().getString();}
     private static int ticks;
     static JsonObject hud=new JsonObject();
     public record UiPacket(byte[] data) implements CustomPayload{
@@ -52,7 +54,7 @@ final class RealmClient {
                 ctx.client().execute(()->{
                     try{
                         switch(str(msg,"type")){
-                            case "ack" -> ready=num(msg,"protocol")==6;
+                            case "ack" -> ready=num(msg,"protocol")==7;
                             case "hud" -> hud=msg;
                             case "menu" -> {
                                 if(ctx.client().currentScreen instanceof RealmScreen s&&s.same(msg))s.update(msg);
@@ -66,10 +68,10 @@ final class RealmClient {
         });
         ClientPlayConnectionEvents.JOIN.register((handler,sender,client)->{ready=false;ticks=0;hud=new JsonObject();});
         ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{ready=false;hud=new JsonObject();});
-        KeyBinding key=KeyBindingHelper.registerKeyBinding(new KeyBinding("key.britannia_atlas.panel",InputUtil.Type.KEYSYM,GLFW.GLFW_KEY_P,"category.britannia_atlas"));
+        KeyBinding key=overviewKey=KeyBindingHelper.registerKeyBinding(new KeyBinding("key.britannia_atlas.realm_overview",InputUtil.Type.KEYSYM,GLFW.GLFW_KEY_O,"category.britannia_atlas"));
         ClientTickEvents.END_CLIENT_TICK.register(client->{
             if(client.player==null)return;
-            if(!ready&&++ticks%15==0&&ClientPlayNetworking.canSend(REQ))send(new byte[]{0,6});
+            if(!ready&&++ticks%15==0&&ClientPlayNetworking.canSend(REQ))send(new byte[]{0,7});
             while(key.wasPressed()){if(ready&&client.currentScreen==null)send(new byte[]{3});}
         });
         HudRenderCallback.EVENT.register((context,tickCounter)->renderHud(context));
@@ -92,6 +94,6 @@ final class RealmClient {
         int full=tr.getWidth(coin)+tr.getWidth(prestige)+26,start=mid-full/2;
         c.drawTextWithShadow(tr,coin,start,18,0xffffd17b);c.drawTextWithShadow(tr,"·",start+tr.getWidth(coin)+10,18,0xff9c9c82);c.drawTextWithShadow(tr,prestige,start+tr.getWidth(coin)+26,18,0xffd8b8ff);
         // A small unobtrusive shortcut hint, only when it does not crowd the central resource bar.
-        if(w>=420)c.drawTextWithShadow(tr,"[P] 领地总览",w-78,6,0xffc7ba98);
+        String hint="["+keyName()+"] 领地总览";if(w>=420)c.drawTextWithShadow(tr,hint,w-tr.getWidth(hint)-8,6,0xffc7ba98);
     }
 }
