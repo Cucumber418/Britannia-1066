@@ -44,6 +44,8 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         }
         getServer().getPluginManager().registerEvents(this,this);
         ui=new MedievalUI(this,map,realm);
+        new VillageService(this,map,realm,ui);
+        new NoRedstone(this);
         var command=Objects.requireNonNull(getCommand("realm"));command.setExecutor(this);command.setTabCompleter(this);
         getServer().getScheduler().runTaskTimer(this,this::save,1200,1200);
         getServer().getScheduler().runTaskTimer(this,()->{realm.advanceDay();save();},6000,6000);
@@ -204,7 +206,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         try{
             String op=a.length==0?"help":a[0].toLowerCase(Locale.ROOT);
             switch(op){
-                case "help" -> tell(p,"/realm where | map | list | origin <ID> | profile | quest <accept/turnin> | petition <ID> | grant <ID> <玩家> | castle <pos1/pos2/create/allow/deny> | guard <on/off/spawn> | economy | cabinet <ID> | appoint <ID> <职位> <玩家/NPC>");
+                case "help" -> tell(p,"/realm where | map | list | origin <ID> | profile | quest <accept/turnin> | petition <ID> | grant <ID> <玩家> | castle <pos1/pos2/create/allow/deny> | guard <on/off/spawn> | economy | village | treasury <ID> | withdraw <ID> <金币> | cabinet <ID> | appoint <ID> <职位> <玩家/NPC>");
                 case "where" -> {
                     if(c==null){tell(p,"当前位置是海域或非玩法世界");break;}
                     String id=current;List<String> chain=new ArrayList<>();
@@ -213,6 +215,20 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
                 }
                 case "list" -> {for(County county:map.counties())tell(p,county.id()+" "+map.title(county.id()).name()+" ("+county.x()+", "+county.z()+")");}
                 case "map" -> ui.openAtlas(p);
+                case "village" -> {
+                    String target=a.length>=2?a[1]:current;
+                    if(map.county(target)==null){tell(p,"请指定伯爵领ID");break;}
+                    ui.village(p,target);
+                }
+                case "treasury" -> {
+                    String target=a.length>=2?a[1]:current;
+                    if(map.title(target)==null){tell(p,"请指定头衔ID");break;}
+                    ui.treasury(p,target);
+                }
+                case "withdraw" -> {
+                    if(a.length<3||map.title(a[1])==null){tell(p,"/realm withdraw <头衔ID> <金币数>");break;}
+                    result(p,realm.withdraw(uuid,a[1],Integer.parseInt(a[2])));
+                }
                 case "economy" -> {
                     if(current==null){tell(p,"须进入伯爵领");break;}
                     var e=realm.economy(current);tell(p,map.title(current).name()+" · 虚拟人口 "+e.population()+" · 粮食 "+e.food()+" · 木材 "+e.timber()+" · 矿石 "+e.ore()+" · 国库 "+e.treasury()+" · 模拟第 "+e.days()+" 日");
@@ -292,10 +308,10 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     }
     @Override public List<String> onTabComplete(CommandSender s,Command c,String alias,String[] a){
         List<String> candidates=List.of();
-        if(a.length==1)candidates=List.of("help","where","map","list","origin","profile","quest","petition","grant","castle","guard","npc","economy","cabinet","appoint");
+        if(a.length==1)candidates=List.of("help","where","map","list","origin","profile","quest","petition","grant","castle","guard","npc","economy","village","treasury","withdraw","cabinet","appoint");
         else if(a.length==2)switch(a[0]){
-            case "origin" -> candidates=map.counties().stream().map(County::id).toList();
-            case "petition","grant","npc","cabinet","appoint" -> candidates=new ArrayList<>(map.titles().keySet());
+            case "origin","village" -> candidates=map.counties().stream().map(County::id).toList();
+            case "petition","grant","npc","cabinet","appoint","treasury","withdraw" -> candidates=new ArrayList<>(map.titles().keySet());
             case "quest" -> candidates=List.of("accept","turnin");
             case "castle" -> candidates=List.of("pos1","pos2","create","allow","deny");
             case "guard" -> candidates=List.of("on","off","spawn");

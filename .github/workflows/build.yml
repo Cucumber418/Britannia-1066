@@ -21,17 +21,17 @@ jobs:
       - run: mvn -B package
       - uses: actions/upload-artifact@v4
         with:
-          name: Britannia1066-0.2.0
-          path: target/britannia1066-0.2.0.jar
+          name: Britannia1066-0.3.0
+          path: target/britannia1066-0.3.0.jar
       - name: Build local playtest pack
         run: |
           bash scripts/build-playtest.sh
           cd build/playtest
-          zip -qr ../Britannia1066-Local-Playtest-v0.2.0.zip .
+          zip -qr ../Britannia1066-Local-Playtest-v0.3.0.zip .
       - uses: actions/upload-artifact@v4
         with:
-          name: Britannia1066-Local-Playtest-v0.2.0
-          path: build/Britannia1066-Local-Playtest-v0.2.0.zip
+          name: Britannia1066-Local-Playtest-v0.3.0
+          path: build/Britannia1066-Local-Playtest-v0.3.0.zip
       - name: Check official Paper download (no server start)
         working-directory: build/playtest
         run: java -jar launcher.jar --download-only

@@ -95,13 +95,13 @@ public final class Terrain {
             if(dd<.6+abs(bend)*.32)return true;
         }return false;
     }
-    public enum Ore{NONE,COAL,COPPER,IRON,GOLD,REDSTONE,LAPIS,DIAMOND}
+    public enum Ore{NONE,COAL,COPPER,IRON,GOLD,LAPIS,DIAMOND}
     public static Ore ore(int x,int y,int z){
         int a=floorDiv(x,8),b=floorDiv(y,7),c=floorDiv(z,8);long h=hash(a,b,c);
         int choice=floorMod(h,100);
         Ore ore=y>30?(choice<34?Ore.COAL:choice<49?Ore.COPPER:choice<58?Ore.IRON:Ore.NONE)
             :y>0?(choice<20?Ore.IRON:choice<27?Ore.COPPER:choice<30?Ore.GOLD:choice<34?Ore.LAPIS:Ore.NONE)
-            :choice<16?Ore.IRON:choice<25?Ore.REDSTONE:choice<30?Ore.GOLD:choice<34?Ore.LAPIS:choice<38&&y<-24?Ore.DIAMOND:Ore.NONE;
+            :choice<16?Ore.IRON:choice<21?Ore.GOLD:choice<25?Ore.IRON:choice<30?Ore.GOLD:choice<34?Ore.LAPIS:choice<38&&y<-24?Ore.DIAMOND:Ore.NONE;
         if(ore==Ore.NONE)return ore;
         double dx=floorMod(x,8)-(2+floorMod(h>>>8,4)),dy=floorMod(y,7)-(2+floorMod(h>>>15,3)),dz=floorMod(z,8)-(2+floorMod(h>>>22,4));
         return dx*dx+dy*dy*1.4+dz*dz<5.2?ore:Ore.NONE;

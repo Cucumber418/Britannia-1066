@@ -13,6 +13,29 @@ public final class CoreTests {
         r.register(a,"Alice");r.register(b,"Bob");
         String c="c_london",d="d_kent";
         check(g.counties().size()==46,"county count");
+        var ve=new VillageEconomy(g);String kingdom=g.title(d).parent();
+        check(ve.village(c).population()==12&&ve.village(c).capacity()==20,"village initial housing");
+        check(ve.at(g.county(c).x(),g.county(c).z()).id().equals(c),"physical village radius");
+        check(ve.at(g.county(c).x()+49,g.county(c).z())==null,"no countryside activity tax");
+        ve.activity(c,true,10,100);
+        check(ve.treasury(c).balance()==800,"count retains 80 percent");
+        check(ve.treasury(d).balance()==170,"duke retains 85 percent of tribute");
+        check(ve.treasury(kingdom).balance()==30,"king receives indirect tribute");
+        check(ve.village(c).food()==82&&ve.village(c).harvests()==1,"physical harvest");
+        ve.activity(c,false,1,1);
+        check(ve.village(c).trades()==1,"physical trade");
+        long total=ve.treasury(c).balance()+ve.treasury(d).balance()+ve.treasury(kingdom).balance();
+        check(total==1010,"tax conservation and fractions");
+        ve.infrastructure(c,6,12,120);ve.advanceDay();
+        check(ve.village(c).population()>12,"housing and food trigger immigration");
+        int pop=ve.village(c).population();ve.infrastructure(c,0,0,120);ve.advanceDay();
+        check(ve.village(c).population()==pop,"insufficient housing stops immigration");
+        ve.infrastructure(c,0,0,0);for(int i=0;i<30;i++)ve.advanceDay();
+        check(ve.village(c).population()<pop,"food shortage reduces population");
+        Properties model=new Properties();ve.save(model);var restored=new VillageEconomy(g);restored.load(model,Map.of());
+        check(restored.village(c).equals(ve.village(c))&&restored.treasury(kingdom).equals(ve.treasury(kingdom)),"village and tribute persist");
+        check(!r.withdraw(a,c,1).ok(),"adventurer cannot withdraw");
+
         int minHill=300,maxHill=0;
         for(int sx=-1500;sx<=-600;sx+=60)for(int sz=-5400;sz<=-4100;sz+=60){
             if(g.landAt(sx,sz)!=null){int height=g.elevation(sx,sz);minHill=Math.min(minHill,height);maxHill=Math.max(maxHill,height);}
@@ -87,6 +110,12 @@ public final class CoreTests {
         check(loaded.economy(c).days()==1,"persistent economy");
         check(loaded.office(c,Realm.Office.MILITARY).equals(Realm.actor(b)),"persistent office");
         check(loaded.opinion("npc:"+c,Realm.actor(a))==-40,"persistent opinion");
+        check(loaded.villages().village(c).equals(r.villages().village(c)),"realm village persist");
+        check(loaded.villages().treasury(d).equals(r.villages().treasury(d)),"ducal treasury persist");
+        check(!loaded.withdraw(b,c,1).ok(),"non-lord cannot withdraw");
+        long balance=loaded.villages().treasury(c).balance();int wallet=loaded.profile(a).coins();
+        check(loaded.withdraw(a,c,1).ok()&&loaded.profile(a).coins()==wallet+1&&loaded.villages().treasury(c).balance()==balance-100,"authorized withdrawal transfers money");
+        check(!loaded.withdraw(a,c,Integer.MAX_VALUE).ok(),"withdrawal overdraft and overflow rejected");
         Files.deleteIfExists(temp);Files.deleteIfExists(temp.getParent());
         System.out.println("PASS: "+checks+" checks");
     }

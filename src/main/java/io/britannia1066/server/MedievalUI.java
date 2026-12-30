@@ -30,9 +30,9 @@ public final class MedievalUI implements Listener {
     private static final String[] MODES={"地形","政治","经济","军事"};
     private static final int ATLAS_SLOT=8;
     private static class State{
-        Atlas.Mode mode=Atlas.Mode.TERRAIN;int zoom=0,cx=Atlas.CENTER_X,cz=Atlas.CENTER_Z,previous=0;String lastFrame="";
+        Atlas.Mode mode=Atlas.Mode.TERRAIN;int zoom=0,cx=Atlas.CENTER_X,cz=Atlas.CENTER_Z;String lastFrame="";
     }
-    private enum Kind{BIRTH,CONFIRM,MAP,COURT}
+    private enum Kind{BIRTH,CONFIRM,MAP,COURT,VILLAGE,TREASURY}
     private static final class Menu implements InventoryHolder{
         final Kind kind;final String context;final UUID player;final Map<Integer,String> actions=new HashMap<>();Inventory inventory;
         Menu(Kind kind,String context,UUID player){this.kind=kind;this.context=context;this.player=player;}
@@ -49,7 +49,7 @@ public final class MedievalUI implements Listener {
         give(p);refresh(p);
         if(newborn(p)){
             p.sendTitle("§6你是一名冒险者","§e选择你将在1066年诞生的伯爵领",10,100,15);
-            Bukkit.getScheduler().runTaskLater(plugin,()->{if(p.isOnline()&&newborn(p)){openAtlas(p);Bukkit.getScheduler().runTaskLater(plugin,()->{if(p.isOnline()&&newborn(p))birth(p);},40);}},15);
+            Bukkit.getScheduler().runTaskLater(plugin,()->{if(p.isOnline()&&newborn(p))birth(p);},15);
         }
     }
     void shutdown(){bars.values().forEach(a->{for(BossBar b:a)b.removeAll();});bars.clear();}
@@ -73,7 +73,8 @@ public final class MedievalUI implements Listener {
             @Override public void render(MapView v,MapCanvas canvas,Player p){
                 State s=state(p);int day=realm.economy("c_london").days();
                 String guardRevision=s.mode==Atlas.Mode.MILITARY?geography.counties().stream().map(c->String.valueOf(realm.guardCount(c.id()))).reduce("",String::concat):"";
-                String key=s.mode+":"+s.zoom+":"+s.cx+":"+s.cz+":"+(s.mode==Atlas.Mode.ECONOMY?day:0)+":"+guardRevision;
+                String economicRevision=s.mode==Atlas.Mode.ECONOMY?geography.counties().stream().map(c->String.valueOf(Atlas.economicScore(realm.economy(c.id())))).reduce("",(a,b)->a+","+b):"";
+                String key=s.mode+":"+s.zoom+":"+s.cx+":"+s.cz+":"+economicRevision+":"+guardRevision;
                 int px=Atlas.project(p.getLocation().getBlockX(),s.cx,s.zoom),pz=Atlas.project(p.getLocation().getBlockZ(),s.cz,s.zoom);
                 String frame=key+":"+px+":"+pz;if(frame.equals(s.lastFrame))return;
                 BufferedImage base=cache.computeIfAbsent(key,k->Atlas.render(geography,realm,s.mode,s.zoom,s.cx,s.cz));
@@ -89,36 +90,26 @@ public final class MedievalUI implements Listener {
         for(int i=0;i<inv.getSize();i++)if(bound(inv.getItem(i))){
             if(owned(inv.getItem(i),p)&&found<0&&i<36)found=i;else inv.setItem(i,null);
         }
-        if(found>=0){ItemStack item=inv.getItem(found);MapMeta meta=(MapMeta)item.getItemMeta();if(meta.getMapView()==null||meta.getMapView().getId()!=mapView(p).getId()){meta.setMapView(mapView(p));item.setItemMeta(meta);}
+        if(found>=0){ItemStack item=inv.getItem(found);MapMeta meta=(MapMeta)item.getItemMeta();meta.setMapView(mapView(p));atlasLore(meta);item.setItemMeta(meta);
             if(found!=ATLAS_SLOT){ItemStack previous=inv.getItem(ATLAS_SLOT);inv.setItem(ATLAS_SLOT,item);inv.setItem(found,previous);}return;}
         int slot=ATLAS_SLOT;
         if(inv.getItem(slot)!=null){int free=inv.firstEmpty();if(free<0)return;inv.setItem(free,inv.getItem(slot));}
         ItemStack item=new ItemStack(Material.FILLED_MAP);MapMeta meta=(MapMeta)item.getItemMeta();
-        meta.setDisplayName("§6§l不列颠纪年 · 御用地图");meta.setLore(List.of("§7永久绑定 · 不可丢弃、交易或销毁","§e手持地图滚轮缩放，右键打开图层面板","§7交换副手键呼出 / 收起地图（可自行设为 M）"));
+        atlasLore(meta);
         meta.setMapView(mapView(p));meta.getPersistentDataContainer().set(atlasKey,PersistentDataType.STRING,p.getUniqueId().toString());item.setItemMeta(meta);inv.setItem(slot,item);
     }
-    private int atlasSlot(Player p){for(int i=0;i<9;i++)if(owned(p.getInventory().getItem(i),p))return i;return -1;}
-    void openAtlas(Player p){
-        give(p);int slot=atlasSlot(p);
-        if(slot<0){p.sendMessage("§e请将地图快捷栏留出一格，再重新进入地图。");return;}
-        State s=state(p);if(p.getInventory().getHeldItemSlot()!=slot)s.previous=p.getInventory().getHeldItemSlot();
-        p.getInventory().setHeldItemSlot(slot);hint(p);
+    private void atlasLore(MapMeta meta){
+        meta.setDisplayName("§6§l不列颠纪年 · 御用地图");
+        meta.setLore(List.of("§7永久绑定于快捷栏第9格","§e右键打开地图面板，切换图层和缩放","§7正常滚轮切换物品，不占用副手键"));
     }
-    private void hint(Player p){State s=state(p);p.sendActionBar("§6"+MODES[s.mode.ordinal()]+"视图 §8· §e缩放 "+(s.zoom+1)+"/4 §8· §f右键图层 §8· §7滚轮放大/缩小");}
+    void openAtlas(Player p){give(p);mapMenu(p);}
     @EventHandler(priority=EventPriority.HIGHEST) public void swap(PlayerSwapHandItemsEvent e){
-        Player p=e.getPlayer();if(p.isSneaking()&&!bound(e.getMainHandItem())&&!bound(e.getOffHandItem()))return;
-        e.setCancelled(true);if(owned(p.getInventory().getItemInMainHand(),p)){int prev=state(p).previous;if(prev==atlasSlot(p))prev=0;p.getInventory().setHeldItemSlot(prev);}else openAtlas(p);
-    }
-    @EventHandler(priority=EventPriority.HIGHEST) public void scroll(PlayerItemHeldEvent e){
-        Player p=e.getPlayer();if(!owned(p.getInventory().getItem(e.getPreviousSlot()),p))return;
-        e.setCancelled(true);State s=state(p);int delta=Math.floorMod(e.getNewSlot()-e.getPreviousSlot(),9);
-        int next=Math.max(0,Math.min(3,s.zoom+(delta<=4?1:-1)));if(next==s.zoom)return;s.zoom=next;
-        if(next==0){s.cx=Atlas.CENTER_X;s.cz=Atlas.CENTER_Z;}
-        else if(s.zoom==1||s.cx==Atlas.CENTER_X&&s.cz==Atlas.CENTER_Z){s.cx=p.getLocation().getBlockX();s.cz=p.getLocation().getBlockZ();}
-        s.lastFrame="";hint(p);
+        // No key remapping or hotbar locking. Only prevent the bound item moving into the offhand.
+        if(bound(e.getMainHandItem())||bound(e.getOffHandItem()))e.setCancelled(true);
     }
     @EventHandler(priority=EventPriority.HIGHEST) public void interact(PlayerInteractEvent e){
         if(e.getHand()!=EquipmentSlot.HAND||!owned(e.getItem(),e.getPlayer()))return;
+        if(e.getClickedBlock()!=null&&e.getClickedBlock().getState() instanceof org.bukkit.block.Sign sign&&sign.getPersistentDataContainer().has(new NamespacedKey(plugin,"village_board"),PersistentDataType.STRING))return;
         if(e.getAction()==Action.RIGHT_CLICK_AIR||e.getAction()==Action.RIGHT_CLICK_BLOCK){e.setCancelled(true);mapMenu(e.getPlayer());}
     }
     @EventHandler(priority=EventPriority.HIGHEST) public void drop(PlayerDropItemEvent e){if(bound(e.getItemDrop().getItemStack()))e.setCancelled(true);}
@@ -163,14 +154,61 @@ public final class MedievalUI implements Listener {
         button(m,13,Material.WRITABLE_BOOK,"§e"+geography.title(id).name(),null,"§7初次出生于当地聚落","§7出生后只能步行、乘马或乘船旅行");
         button(m,15,Material.LIME_WOOL,"§a确认出身","confirm");p.openInventory(m.inventory);
     }
+    private static final Material[] POLITICAL={Material.RED_WOOL,Material.ORANGE_WOOL,Material.YELLOW_WOOL,Material.LIME_WOOL,Material.GREEN_WOOL,Material.CYAN_WOOL,Material.LIGHT_BLUE_WOOL,Material.BLUE_WOOL,Material.PURPLE_WOOL,Material.MAGENTA_WOOL,Material.PINK_WOOL,Material.BROWN_WOOL};
+    private Material tile(County c,State s,int x,int z,int minimum,int maximum){
+        if(c==null)return Material.BLUE_STAINED_GLASS_PANE;
+        return switch(s.mode){
+            case TERRAIN -> {int h=geography.elevation(x,z);yield h<87?Material.GREEN_WOOL:h<125?Material.LIME_TERRACOTTA:h<170?Material.BROWN_TERRACOTTA:Material.WHITE_WOOL;}
+            case POLITICAL -> POLITICAL[Math.floorMod(Atlas.politicalGroup(geography,c,s.zoom).hashCode(),POLITICAL.length)];
+            case ECONOMY -> {double ratio=(Atlas.economicScore(realm.economy(c.id()))-minimum)/(double)Math.max(1,maximum-minimum);yield ratio<.25?Material.BROWN_TERRACOTTA:ratio<.5?Material.YELLOW_TERRACOTTA:ratio<.75?Material.LIME_WOOL:Material.GREEN_WOOL;}
+            case MILITARY -> realm.guardCount(c.id())==0?Material.LIGHT_GRAY_WOOL:realm.guardCount(c.id())<3?Material.ORANGE_WOOL:Material.RED_WOOL;
+        };
+    }
     private void mapMenu(Player p){
-        State s=state(p);Menu m=menu(p,Kind.MAP,"",27,"§6§l不列颠地图 · 图层");
+        State s=state(p);Menu m=menu(p,Kind.MAP,"",54,"§6§l不列颠地图  ·  "+MODES[s.mode.ordinal()]+"  "+(s.zoom+1)+"/4");
+        int span=Atlas.SPANS[s.zoom],min=Integer.MAX_VALUE,max=Integer.MIN_VALUE;
+        for(County c:geography.counties()){int v=Atlas.economicScore(realm.economy(c.id()));min=Math.min(min,v);max=Math.max(max,v);}
+        for(int row=0;row<6;row++)for(int col=0;col<7;col++){
+            int x=s.cx+(int)((col+.5-3.5)*span/7),z=s.cz+(int)((row+.5-3)*span/6);County c=geography.countyAt(x,z);
+            // Choose a land point within the cell when the centre is offshore, for a usable coastline overview.
+            if(c==null)for(int dz=-1;dz<=1&&c==null;dz++)for(int dx=-1;dx<=1&&c==null;dx++){
+                int sx=x+dx*span/21,sz=z+dz*span/18;County nearby=geography.countyAt(sx,sz);if(nearby!=null){c=nearby;x=sx;z=sz;}
+            }
+            int slot=row*9+col;
+            if(c==null){button(m,slot,Material.BLUE_STAINED_GLASS_PANE,"§7海域",null,"§7"+x+", "+z);continue;}
+            var v=realm.villages().village(c.id());Title t=geography.title(s.mode==Atlas.Mode.POLITICAL?Atlas.politicalGroup(geography,c,s.zoom):c.id());
+            boolean here=geography.countyAt(p.getLocation().getBlockX(),p.getLocation().getBlockZ())!=null&&geography.countyAt(p.getLocation().getBlockX(),p.getLocation().getBlockZ()).id().equals(c.id());
+            button(m,slot,tile(c,s,x,z,min,max),"§e"+t.name()+(here?" §f●":""),"focus:"+c.id(),"§7"+realm.displayOwner(t.id()),"§7村庄人口 "+v.population()+" · "+v.evaluation(),"§7"+x+", "+z,"§a点击聚焦该领地");
+        }
         Material[] icons={Material.GRASS_BLOCK,Material.GOLDEN_HELMET,Material.EMERALD,Material.IRON_SWORD};
-        String[] descriptions={"地势、海岸、首府","缩放0：伯爵领；1：公国；2以上：王国","经济总量越高，颜色越绿","实际已登记卫兵数量：越多越红"};
-        for(int i=0;i<4;i++)button(m,10+i*2,icons[i],"§e"+MODES[i]+"视图"+(i==s.mode.ordinal()?" §a✔":""),"mode"+i,"§7"+descriptions[i]);
-        button(m,22,Material.COMPASS,"§6返回全境","reset","§7恢复全地图及初始缩放");
-        button(m,4,Material.PAPER,"§f缩放 "+(s.zoom+1)+"/4",null,"§7手持地图滚轮缩放");
-        if(newborn(p))button(m,24,Material.OAK_SIGN,"§a选择出身","birth");p.openInventory(m.inventory);
+        for(int i=0;i<4;i++)button(m,7+9*i,icons[i],"§e"+MODES[i]+(i==s.mode.ordinal()?" §a✔":""),"mode"+i);
+        button(m,8,Material.SPYGLASS,"§a放大","zoom+");button(m,17,Material.COMPASS,"§e缩小","zoom-");
+        button(m,26,Material.SUNFLOWER,"§6全境","reset");button(m,35,Material.ENDER_EYE,"§e当前位置","here");
+        button(m,43,Material.FILLED_MAP,"§6查看手持高清地图","detail","§7关闭面板并选中第9格；仍可正常切换物品");
+        button(m,44,Material.OAK_SIGN,newborn(p)?"§a选择出身":"§e附近聚落",newborn(p)?"birth":"village");
+        button(m,52,Material.PAPER,"§7地图图例",null,"§7地形：绿→山地白","§7经济：棕→绿 | 军事：灰→红","§7政治：按县、公国、王国缩放");
+        button(m,53,Material.BARRIER,"§c关闭","close");p.openInventory(m.inventory);
+    }
+    void village(Player p,String id){
+        var v=realm.villages().village(id);if(v==null)return;
+        Menu m=menu(p,Kind.VILLAGE,id,54,"§6§l"+VillageEconomy.name(geography,id)+" · 公告栏");
+        button(m,4,Material.OAK_SIGN,"§e"+VillageEconomy.name(geography,id),null,"§7"+geography.title(id).name()+" · "+realm.displayOwner(id),"§f模拟第 "+v.days()+" 日");
+        button(m,19,Material.PLAYER_HEAD,"§e人口 "+v.population(),null,"§7住房容量 "+v.capacity(),"§7虚拟人口；最多6名实体村民代表");
+        button(m,21,Material.WHITE_BED,"§e合格住房 "+v.houses(),null,"§7床位 "+v.beds()+" 张；每床容纳2人","§7需要床、实心地板、屋顶、封闭墙与门");
+        button(m,23,Material.WHEAT,"§e粮食储备 "+v.food(),null,"§7种植格 "+v.plots(),"§7上日生产 "+v.production()+" / 每日消耗 "+v.consumption());
+        button(m,25,Material.WRITABLE_BOOK,"§e村庄评价 "+v.evaluation(),null,"§7综合评分 "+v.satisfaction()+"/100","§7住房40% · 粮食储备35% · 生产25%","§7有空床且粮食生产与储备充足，人口增长");
+        button(m,31,Material.GOLD_INGOT,"§e累计村庄税 "+VillageEconomy.money(v.revenueCents()),"treasury:"+id,"§7成熟作物收获 "+v.harvests()+" 次 · 交易 "+v.trades()+" 次","§7村庄生产及活动价值的10%进入封建税收链");
+        button(m,49,Material.BARRIER,"§c关闭","close");p.openInventory(m.inventory);
+    }
+    void treasury(Player p,String id){
+        Title title=geography.title(id);if(title==null)return;var t=realm.villages().treasury(id);
+        Menu m=menu(p,Kind.TREASURY,id,54,"§6§l"+title.name()+" · 金库");
+        button(m,4,Material.GOLD_BLOCK,"§6余额 "+VillageEconomy.money(t.balance()),null,"§7持有人 "+realm.displayOwner(id),"§7头衔金库独立于玩家私人金币");
+        button(m,20,Material.GOLD_INGOT,"§e总收入 "+VillageEconomy.money(t.income()),null,"§7全部税收及下级上缴");
+        button(m,22,Material.MAP,"§e上缴 "+VillageEconomy.money(t.tribute()),title.parent()==null?null:"treasury:"+title.parent(),"§7新收入上缴率 "+VillageEconomy.tributeRate(title.rank())+"%");
+        button(m,24,Material.CHEST,"§e已支取 "+VillageEconomy.money(t.withdrawn()),null,"§7头衔转让后，金库仍属于该头衔");
+        if(realm.isLord(p.getUniqueId(),id))for(int i=0;i<3;i++){int amount=new int[]{10,100,1000}[i];button(m,29+i*2,Material.GOLD_NUGGET,"§a支取 "+amount+" 金币","withdraw:"+amount,"§7转入个人钱包");}
+        button(m,49,Material.BARRIER,"§c关闭","close");p.openInventory(m.inventory);
     }
     void court(Player p,String id){
         if(newborn(p)){birth(p);return;}Title t=geography.title(id);Menu m=menu(p,Kind.COURT,id,54,"§6§l宫廷 · "+t.name());
@@ -185,18 +223,35 @@ public final class MedievalUI implements Listener {
                 button(m,i++,Material.GOLDEN_HELMET,"§e申请 "+tt.name(),"petition "+title,"§7需要上级领主批准","§7声望 ≥ "+needed+"，上级好感 ≥ 10");title=tt.parent();
             }
         }
+        button(m,39,Material.OAK_SIGN,"§e村庄公告栏","village:"+id,"§7人口、住房、粮食及评价");
         button(m,40,Material.BOOK,"§e查看内阁","cabinet "+id,"§7查看宫廷现任官员");
+        button(m,41,Material.GOLD_BLOCK,"§e领主金库","treasury:"+id,"§7收税记录、金库和上缴");
         button(m,49,Material.BARRIER,"§c结束对话","close");p.openInventory(m.inventory);
     }
     private void act(Player p,Menu m,String action){
         switch(m.kind){
             case BIRTH -> confirm(p,action);
             case CONFIRM -> {if(action.equals("back"))birth(p);else {if(plugin.chooseBirth(p,m.context))p.closeInventory();}}
-            case MAP -> {if(action.equals("birth")){birth(p);return;}State s=state(p);
+            case MAP -> {
+                if(action.equals("birth")){birth(p);return;}
+                if(action.equals("close")){p.closeInventory();return;}
+                if(action.equals("detail")){p.closeInventory();p.getInventory().setHeldItemSlot(ATLAS_SLOT);return;}
+                if(action.equals("village")){County c=geography.countyAt(p.getLocation().getBlockX(),p.getLocation().getBlockZ());if(c!=null)village(p,c.id());return;}
+                State s=state(p);
                 if(action.equals("reset")){s.cx=Atlas.CENTER_X;s.cz=Atlas.CENTER_Z;s.zoom=0;}
+                else if(action.equals("here")){s.cx=p.getLocation().getBlockX();s.cz=p.getLocation().getBlockZ();s.zoom=Math.max(1,s.zoom);}
+                else if(action.equals("zoom+"))s.zoom=Math.min(3,s.zoom+1);
+                else if(action.equals("zoom-")){s.zoom=Math.max(0,s.zoom-1);if(s.zoom==0){s.cx=Atlas.CENTER_X;s.cz=Atlas.CENTER_Z;}}
                 else if(action.startsWith("mode"))s.mode=Atlas.Mode.values()[Integer.parseInt(action.substring(4))];
-                s.lastFrame="";p.closeInventory();openAtlas(p);}
-            case COURT -> {p.closeInventory();if(!action.equals("close")){p.performCommand("realm "+action);refresh(p);}}
+                else if(action.startsWith("focus:")){County c=geography.county(action.substring(6));if(c!=null){s.cx=c.x();s.cz=c.z();s.zoom=Math.max(1,s.zoom);}}
+                s.lastFrame="";mapMenu(p);
+            }
+            case COURT -> {if(action.startsWith("village:")){village(p,action.substring(8));return;}if(action.startsWith("treasury:")){treasury(p,action.substring(9));return;}p.closeInventory();if(!action.equals("close")){p.performCommand("realm "+action);refresh(p);}}
+            case VILLAGE -> {if(action.startsWith("treasury:"))treasury(p,action.substring(9));else p.closeInventory();}
+            case TREASURY -> {if(action.startsWith("treasury:"))treasury(p,action.substring(9));
+                else if(action.startsWith("withdraw:")){p.performCommand("realm withdraw "+m.context+" "+action.substring(9));refresh(p);treasury(p,m.context);}
+                else p.closeInventory();}
+
         }
     }
 }

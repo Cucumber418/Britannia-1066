@@ -73,10 +73,20 @@ public final class BritanniaGenerator extends ChunkGenerator {
             boolean wall=ax==rx||az==rz;
             if(!wall)d.setBlock(x,h,z,Material.OAK_PLANKS);
             else for(int i=1;i<=3;i++){
-                if(dx==0&&dz==rz&&i<=2)continue;
+                if(dx==0&&dz==rz&&i<=2){
+                    org.bukkit.block.data.type.Door door=(org.bukkit.block.data.type.Door)Material.OAK_DOOR.createBlockData();
+                    door.setFacing(org.bukkit.block.BlockFace.SOUTH);
+                    door.setHalf(i==1?org.bukkit.block.data.Bisected.Half.BOTTOM:org.bukkit.block.data.Bisected.Half.TOP);
+                    d.setBlock(x,h+i,z,door);continue;
+                }
                 if(i==2&&((ax==rx&&dz==0)||(az==rz&&ax==2)))continue;
                 d.setBlock(x,h+i,z,ax==rx&&az==rz||i==1?Material.OAK_LOG:Material.OAK_PLANKS);
             }
+        }
+        if(!hall&&ax==1&&(dz==0||dz==1)){
+            org.bukkit.block.data.type.Bed bed=(org.bukkit.block.data.type.Bed)Material.WHITE_BED.createBlockData();
+            bed.setFacing(org.bukkit.block.BlockFace.SOUTH);bed.setPart(dz==0?org.bukkit.block.data.type.Bed.Part.FOOT:org.bukkit.block.data.type.Bed.Part.HEAD);
+            d.setBlock(x,h+1,z,bed);
         }
         int roof=4+Math.max(0,rz-az)/2;
         d.setBlock(x,h+roof,z,Material.HAY_BLOCK);

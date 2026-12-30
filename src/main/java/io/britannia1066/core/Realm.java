@@ -11,15 +11,9 @@ public final class Realm {
     public record Profile(UUID id, String name, String origin, int coins, int prestige, String quest, long nextQuest) {}
     public enum Office { DIPLOMACY, MILITARY, STEWARDSHIP, INTRIGUE, LEARNING }
     public record Economy(int population,int food,int timber,int ore,int treasury,int days) {
-        public Economy nextDay() {
-            int farms=population*70/100,woods=population*15/100,mines=population*8/100;
-            int newFood=Math.max(0,Math.min(100_000,food+farms*2-population));
-            int pop=population;
-            if(newFood==0)pop=Math.max(20,population-Math.max(1,population/100));
-            else if(days%10==9 && newFood>population*3)pop=Math.min(5000,population+Math.max(1,population/200));
-            return new Economy(pop,newFood,Math.min(100_000,timber+woods),Math.min(100_000,ore+mines),Math.min(1_000_000,treasury+Math.max(1,population/15)),days+1);
-        }
+        // A compatibility/economic-map snapshot; village growth and income are owned by VillageEconomy.
     }
+
     public record Result(boolean ok,String message) {
         static Result yes(String s){return new Result(true,s);}
         static Result no(String s){return new Result(false,s);}
@@ -28,6 +22,7 @@ public final class Realm {
         public Castle { Objects.requireNonNull(bounds); builders=Set.copyOf(builders); }
     }
     private final Geography map;
+    private final VillageEconomy villages;
     private final Map<String,String> owners=new HashMap<>();
     private final Map<UUID,Profile> players=new HashMap<>();
     private final Map<String,Castle> castles=new HashMap<>();
@@ -37,10 +32,10 @@ public final class Realm {
     private final Map<String,String> offices=new HashMap<>();
     private final Map<String,Set<UUID>> guards=new HashMap<>();
     public Realm(Geography geo) {
-        map=geo; for(String id:map.titles().keySet())owners.put(id,"npc:"+id);
+        map=geo; villages=new VillageEconomy(geo); for(String id:map.titles().keySet())owners.put(id,"npc:"+id);
         for(County c:map.counties()){
-            int pop=120+Math.floorMod(c.id().hashCode(),181);
-            economies.put(c.id(),new Economy(pop,pop*3,30,10,0,0));
+            var v=villages.village(c.id());
+            economies.put(c.id(),new Economy(v.population(),v.food(),30,10,0,0));
         }
     }
     public Geography geography(){return map;}
@@ -49,8 +44,18 @@ public final class Realm {
     public boolean isLord(UUID p,String title){return actor(p).equals(owner(title));}
     public Profile profile(UUID p){return players.get(p);}
     public Castle castle(String county){return castles.get(county);}
-    public Economy economy(String county){return economies.get(county);}
-    public void advanceDay(){economies.replaceAll((id,e)->e.nextDay());}
+    public VillageEconomy villages(){return villages;}
+    public Economy economy(String county){Economy e=economies.get(county);var v=villages.village(county);var t=villages.treasury(county);
+        return e==null||v==null?null:new Economy(v.population(),v.food(),e.timber(),e.ore(),(int)Math.min(Integer.MAX_VALUE,t.balance()/100),v.days());}
+    public void advanceDay(){villages.advanceDay();economies.replaceAll((id,e)->{var v=villages.village(id);
+        return new Economy(v.population(),v.food(),Math.min(100000,e.timber()+Math.max(0,v.population()/5)),Math.min(100000,e.ore()+Math.max(0,v.population()/8)),0,v.days());});}
+    public Result withdraw(UUID player,String title,int amount){
+        Profile p=profile(player);
+        if(p==null||!isLord(player,title))return Result.no("仅该头衔的现任领主可支取金库");
+        if(amount<=0||(long)p.coins()+amount>Integer.MAX_VALUE||!villages.withdraw(title,amount))return Result.no("金额无效或金库余额不足");
+        players.put(player,new Profile(player,p.name(),p.origin(),p.coins()+amount,p.prestige(),p.quest(),p.nextQuest()));
+        return Result.yes("从 "+map.title(title).name()+" 金库支取 "+amount+" 金币至私人钱包");
+    }
     public String office(String title,Office office){return offices.getOrDefault(title+"."+office.name(),"npc");}
     public Result appoint(UUID lord,String title,Office office,UUID target){
         if(!isLord(lord,title))return Result.no("仅头衔持有人可任命内阁");
@@ -191,7 +196,8 @@ public final class Realm {
             prop.setProperty("builders."+id,String.join(",",c.builders().stream().map(UUID::toString).toList()));});
         opinions.forEach((k,v)->prop.setProperty("opinion."+k,String.valueOf(v)));
         prop.setProperty("guardLaw",String.join(",",guardLaw));
-        economies.forEach((id,e)->prop.setProperty("economy."+id,e.population()+","+e.food()+","+e.timber()+","+e.ore()+","+e.treasury()+","+e.days()));
+        economies.forEach((id,old)->{var e=economy(id);prop.setProperty("economy."+id,e.population()+","+e.food()+","+e.timber()+","+e.ore()+","+e.treasury()+","+e.days());});
+        villages.save(prop);
         offices.forEach((id,actor)->prop.setProperty("office."+id,actor));
         guards.forEach((id,set)->prop.setProperty("guards."+id,String.join(",",set.stream().map(UUID::toString).toList())));
         Path parent=path.toAbsolutePath().getParent();Files.createDirectories(parent);
@@ -232,6 +238,7 @@ public final class Realm {
                 r.opinions.put(k.substring(8),Integer.parseInt(p.getProperty(k)));
             }
         }
+        r.villages.load(p,r.economies);
         String laws=p.getProperty("guardLaw","");if(!laws.isEmpty())r.guardLaw.addAll(List.of(laws.split(",")));
         return r;
     }
