@@ -19,6 +19,9 @@ public final class Residents {
     private final Map<String,Integer> nextSlot=new HashMap<>();
     private final Map<String,Job> choices=new HashMap<>();
     private final Map<String,Integer> stamina=new HashMap<>();
+    private final Map<String,Backpack> packs=new HashMap<>();
+    public Backpack pack(Person p){return pack(p.county(),p.slot());}
+    public Backpack pack(String id,int slot){return packs.computeIfAbsent(id+"#"+slot,k->new Backpack());}
     private final Map<String,String> duties=new HashMap<>();
     private static final Job[] DEFAULT={Job.FARMER,Job.FARMER,Job.FARMER,Job.FARMER,Job.WOODCUTTER,Job.MINER,Job.SMITH,Job.TRADER,Job.GUARD,Job.FARMER,Job.BUILDER,Job.TRADER,Job.FARMER,Job.WOODCUTTER,Job.MINER,Job.GUARD};
     private static final String[] NAMES={"埃德温","阿尔弗雷德","威廉","哈罗德","奥斯温","奥斯伯特","戈德里克","埃塞尔沃德","莱奥弗里克","伍尔夫","艾德加","埃尔夫里克","奥斯蒙德","埃德里克","托斯蒂格","艾尔文","布里赫特","西格里德","格温","马尔科姆","伊恩","芬恩","布兰","艾丹","奥拉夫","罗兰"};
@@ -32,7 +35,7 @@ public final class Residents {
     }
     public boolean remove(String village,int slot,int population){
         if(!roster(village,population).remove(Integer.valueOf(slot)))return false;
-        String id=village+"#"+slot;choices.remove(id);stamina.remove(id);duties.remove(id);return true;
+        String id=village+"#"+slot;choices.remove(id);stamina.remove(id);duties.remove(id);packs.remove(id);return true;
     }
     public Person person(String county,int slot,int population){
         if(slot<0||!roster(county,population).contains(slot))return null;
@@ -70,11 +73,13 @@ public final class Residents {
         nextSlot.forEach((id,n)->p.setProperty("resident.next."+id,String.valueOf(n)));
         choices.forEach((id,j)->p.setProperty("resident.job."+id,j.name()));
         stamina.forEach((id,v)->p.setProperty("resident.stamina."+id,String.valueOf(v)));
+        packs.forEach((id,b)->{if(!b.empty())p.setProperty("resident.pack."+id,b.encode());});
     }
     public void load(Properties p){
         for(String k:p.stringPropertyNames())if(k.startsWith("resident.living.")){List<Integer> list=new ArrayList<>();for(String x:p.getProperty(k).split(","))if(!x.isEmpty())list.add(Integer.parseInt(x));living.put(k.substring(16),list);}
         else if(k.startsWith("resident.next.")){nextSlot.put(k.substring(14),Integer.parseInt(p.getProperty(k)));}
         else if(k.startsWith("resident.job.")){choices.put(k.substring(13),Job.valueOf(p.getProperty(k)));}
+        else if(k.startsWith("resident.pack.")){packs.put(k.substring(14),Backpack.decode(p.getProperty(k)));}
         else if(k.startsWith("resident.stamina.")){stamina.put(k.substring(17),Math.max(0,Math.min(100,Integer.parseInt(p.getProperty(k)))));}
     }
 }

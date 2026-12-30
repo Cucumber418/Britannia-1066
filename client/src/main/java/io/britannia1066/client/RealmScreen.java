@@ -24,7 +24,7 @@ final class RealmScreen extends Screen {
     private final List<Placed> placed=new ArrayList<>();
     private final List<Heading> headings=new ArrayList<>();
     private final List<Nav> nav=new ArrayList<>();
-    private int top=57,bottom=10,left,contentW,total,cols,ticks,sinceClick,scroll;
+    private int top=47,bottom=6,left,contentW,total,cols,ticks,sinceClick,scroll;
     private TextFieldWidget nameField;
     RealmScreen(JsonObject data){super(Text.literal(RealmClient.str(data,"title")));update(data);}
     boolean same(JsonObject next){return RealmClient.str(data,"kind").equals(RealmClient.str(next,"kind"))&&RealmClient.str(data,"context").equals(RealmClient.str(next,"context"));}
@@ -50,22 +50,25 @@ final class RealmScreen extends Screen {
         }return s;
     }
     private void layout(){
-        placed.clear();headings.clear();nav.clear();bottom=kind().equals("FOUND")?34:10;
-        left=width>=455?120:12;contentW=Math.max(100,width-left-16);cols=kind().equals("HELP")?Math.max(1,contentW/245):kind().equals("STYLE")?Math.max(1,Math.min(3,contentW/130)):Math.max(1,Math.min(3,contentW/153));
-        int cw=(contentW-(cols-1)*8)/cols;int y=8;
+        placed.clear();headings.clear();nav.clear();bottom=kind().equals("FOUND")?34:6;
+        left=8;contentW=Math.max(100,width-left-12);cols=kind().equals("HELP")?Math.max(1,contentW/190):kind().equals("PEOPLE")?Math.max(1,Math.min(5,contentW/83)):kind().equals("STYLE")?Math.max(1,Math.min(3,contentW/105)):Math.max(1,Math.min(6,contentW/100));
+        int cw=(contentW-(cols-1)*4)/cols;int y=4;
         Map<String,List<Card>> groups=new LinkedHashMap<>();for(Card card:cards)groups.computeIfAbsent(card.section,k->new ArrayList<>()).add(card);
         for(var e:groups.entrySet()){
-            headings.add(new Heading(e.getKey(),y));y+=19;
+            headings.add(new Heading(e.getKey(),y));y+=13;
             List<Card> group=e.getValue();
             for(int i=0;i<group.size();i+=cols){
                 List<Placed> row=new ArrayList<>();int rowH=0;
                 for(int j=0;j<cols&&i+j<group.size();j++){
-                    Card card=group.get(i+j);List<OrderedText> title=wrap(card.name,cw-43),lines=new ArrayList<>();
-                    for(String lore:card.lore)lines.addAll(wrap(localize(lore),cw-16));
-                    int h=Math.max(50,Math.max(35,title.size()*11+13)+lines.size()*11+(bar(card)!=null?11:0)+(card.action?17:8));
-                    row.add(new Placed(card,left+j*(cw+8),y,cw,h,title,lines));rowH=Math.max(rowH,h);
+                    Card card=group.get(i+j);List<OrderedText> title=wrap(card.name,cw-23),lines=new ArrayList<>();
+                    if(kind().equals("PEOPLE")){
+                        title=List.of(Text.literal(truncate(card.name,cw-23)).asOrderedText());
+                        for(String lore:card.lore.stream().limit(2).toList())lines.add(Text.literal(truncate(lore,cw-8)).asOrderedText());
+                    }else for(String lore:card.lore)lines.addAll(wrap(localize(lore),cw-8));
+                    int h=Math.max(23,Math.max(19,title.size()*10+5)+lines.size()*10+(bar(card)!=null?6:0)+4);
+                    row.add(new Placed(card,left+j*(cw+4),y,cw,h,title,lines));rowH=Math.max(rowH,h);
                 }
-                for(Placed p:row)placed.add(new Placed(p.card,p.x,p.y,p.w,rowH,p.name,p.lines));y+=rowH+8;
+                for(Placed p:row)placed.add(new Placed(p.card,p.x,p.y,p.w,rowH,p.name,p.lines));y+=rowH+4;
             }y+=4;
         }
         total=y;scroll=Math.max(0,Math.min(scroll,maxScroll()));
@@ -79,35 +82,35 @@ final class RealmScreen extends Screen {
     private String truncate(String s,int max){return textRenderer.getWidth(s)<=max?s:textRenderer.trimToWidth(s,Math.max(1,max-8))+"…";}
     private void rect(DrawContext g,int x,int y,int w,int h,int fill,int border){g.fill(x,y,x+w,y+h,fill);g.drawBorder(x,y,w,h,border);}
     private void icon(DrawContext g,Card card,int x,int y){
-        rect(g,x,y,25,25,0xff17241d,0xff71634b);
-        if(!card.flag().isEmpty()){HeraldryRenderer.draw(g,card.flag(),x+3,y+6,19,13);return;}
-        try{ItemStack icon=new ItemStack(Registries.ITEM.get(Identifier.ofVanilla(card.material.toLowerCase(Locale.ROOT))));g.drawItem(icon,x+4,y+4);}catch(RuntimeException ignored){}
+        rect(g,x,y,18,18,0xff17241d,0xff71634b);
+        if(!card.flag().isEmpty()){HeraldryRenderer.draw(g,card.flag(),x+1,y+4,16,10);return;}
+        try{ItemStack icon=new ItemStack(Registries.ITEM.get(Identifier.ofVanilla(card.material.toLowerCase(Locale.ROOT))));g.drawItem(icon,x+1,y+1);}catch(RuntimeException ignored){}
     }
     private void card(DrawContext g,Placed p,int mx,int my){
         int y=top+p.y-scroll;if(y+p.h<=top||y>=height-bottom)return;Card c=p.card;
         boolean hover=c.action&&mx>=p.x&&mx<p.x+p.w&&my>=y&&my<y+p.h&&my>=top&&my<height-bottom;
         rect(g,p.x,y,p.w,p.h,hover?0xff354439:CARD,hover?GOLD_BRIGHT:EDGE);
         g.fill(p.x+1,y+1,p.x+p.w-1,y+3,c.action?0xff9b8050:0xff546953);
-        if(y+7>=top&&y+32<=height-bottom)icon(g,c,p.x+7,y+7);int yy=y+8;
-        for(OrderedText t:p.name){g.drawText(textRenderer,t,p.x+39,yy,c.action?GOLD_BRIGHT:INK,false);yy+=11;}
-        yy=Math.max(y+35,yy+5);
-        for(OrderedText line:p.lines){g.drawText(textRenderer,line,p.x+8,yy,DIM,false);yy+=11;}
-        int[] b=bar(c);if(b!=null){int x=p.x+8,w=p.w-16;g.fill(x,yy+1,x+w,yy+6,0xff101c17);g.fill(x,yy+1,x+w*b[0]/100,yy+6,b[0]<25?0xffbd6659:b[1]==0?0xff76ad79:0xffd3ad66);yy+=11;}
-        if(c.action){int bx=p.x+8,by=y+p.h-13;g.fill(bx,by,p.x+p.w-8,by+1,0xff746347);label(g,hover?"选择  ›":"可操作  ›",bx,by+3,GOLD);}
+        if(y+2>=top&&y+20<=height-bottom)icon(g,c,p.x+2,y+2);int yy=y+4;
+        for(OrderedText t:p.name){g.drawText(textRenderer,t,p.x+22,yy,c.action?GOLD_BRIGHT:INK,false);yy+=10;}
+        yy=Math.max(y+20,yy+2);
+        for(OrderedText line:p.lines){g.drawText(textRenderer,line,p.x+4,yy,DIM,false);yy+=10;}
+        int[] b=bar(c);if(b!=null){int x=p.x+4,w=p.w-8;g.fill(x,yy+1,x+w,yy+4,0xff101c17);g.fill(x,yy+1,x+w*b[0]/100,yy+4,b[0]<25?0xffbd6659:b[1]==0?0xff76ad79:0xffd3ad66);yy+=10;}
+
     }
     private int controlWidth(){return Math.min(62,Math.max(38,(width-16)/3));}
     private int controlX(int i){return width-6-(3-i)*(controlWidth()+3);}
-    private int controlY(){return top-21;}
+    private int controlY(){return top-19;}
     private void header(DrawContext g,int mx,int my){
         g.fill(0,0,width,top,0xff222a22);g.fill(0,top-2,width,top,0xff8a704a);
         StatusBar.draw(g,textRenderer,width,0);
         String title=RealmClient.str(data,"title"),flag=RealmClient.str(data,"flag");int tx=10;
         if(!flag.isBlank()){HeraldryRenderer.draw(g,flag,10,22,22,14);tx=39;}
-        label(g,truncate(title,width-tx-10),tx,24,GOLD_BRIGHT);
+        label(g,truncate(title,Math.max(25,controlX(0)-tx-5)),tx,26,GOLD_BRIGHT);
         String[] names={"总览","刷新","关闭"};
         for(int i=0;i<3;i++){int x=controlX(i),y=controlY(),w=controlWidth();boolean h=mx>=x&&mx<x+w&&my>=y&&my<y+17;rect(g,x,y,w,17,i==2?0xff362b27:0xff26392f,h?GOLD:EDGE);g.drawCenteredTextWithShadow(textRenderer,names[i],x+w/2,y+4,GOLD);}
         int available=controlX(0)-15;
-        if(available>30)label(g,truncate("滚轮浏览 · ESC退出",available),10,controlY()+4,DIM);
+
     }
     @Override public void render(DrawContext g,int mx,int my,float delta){
         g.fill(0,0,width,height,BG);header(g,mx,my);
@@ -116,7 +119,7 @@ final class RealmScreen extends Screen {
             nav.clear();int yy=top+9;for(Heading h:headings){if(yy+19>height-bottom)break;Nav n=new Nav(h.text,7,yy,left-20,19,h.y);nav.add(n);boolean hovered=n.contains(mx,my);rect(g,n.x,n.y,n.w,n.h,hovered?0xff40503b:0xff2a362d,hovered?GOLD:EDGE);label(g,truncate(h.text,n.w-10),n.x+5,n.y+5,hovered?GOLD_BRIGHT:DIM);yy+=24;}
         }
         g.enableScissor(left,top,width-7,height-bottom);
-        for(Heading h:headings){int yy=top+h.y-scroll;if(yy>=top-12&&yy<height-bottom){label(g,h.text,left,yy,GOLD);int a=left+textRenderer.getWidth(h.text)+8;g.fill(a,yy+5,left+contentW,yy+6,0xff625940);}}
+        for(Heading h:headings){int yy=top+h.y-scroll;if(yy>=top-12&&yy<height-bottom){label(g,h.text,left,yy,GOLD);int a=left+textRenderer.getWidth(h.text)+8;g.fill(a,yy+5,left+contentW,yy+4,0xff625940);}}
         for(Placed p:placed)card(g,p,mx,my);
         g.disableScissor();
         if(maxScroll()>0){int h=height-top-bottom;int thumb=Math.max(13,h*h/Math.max(h,total));int y=top+(h-thumb)*scroll/maxScroll();g.fill(width-7,top,width-4,height-bottom,0xff27362a);g.fill(width-7,y,width-4,y+thumb,GOLD);}

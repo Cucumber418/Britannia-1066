@@ -32,7 +32,7 @@ final class VillageService implements Listener {
         Bukkit.getScheduler().runTaskTimer(plugin,this::refreshLoaded,40,200);
         Bukkit.getScheduler().runTask(plugin,()->{World w=world();if(w!=null)for(Chunk chunk:w.getLoadedChunks())lightRoads(chunk);});
     }
-    private World world(){return Bukkit.getWorld(plugin.getConfig().getString("world","britannia_chronicle"));}
+    private World world(){return Bukkit.getWorld(plugin.getConfig().getString("world","britannia_logistics"));}
     private Site at(Location l){return l.getWorld()==world()?realm.villages().at(l.getBlockX(),l.getBlockZ()):null;}
     private boolean loaded(World w,Site c){for(int cx=Math.floorDiv(c.x()-R,16);cx<=Math.floorDiv(c.x()+R,16);cx++)for(int cz=Math.floorDiv(c.z()-R,16);cz<=Math.floorDiv(c.z()+R,16);cz++)if(!w.isChunkLoaded(cx,cz))return false;return true;}
     private void tick(){

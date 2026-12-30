@@ -22,6 +22,7 @@ public final class Construction {
         public int total(){return plan().size();}
         public boolean complete(){return progress>=total();}
         public Order step(){int next=progress+1;return new Order(id,type,style,x,y,z,next,next>=total()?"已完工":"建造中",target,tier,custom);}
+        public Order rewind(int n){return new Order(id,type,style,x,y,z,n,"核对图纸 · 补建",target,tier,custom);}
         public Order status(String s){return new Order(id,type,style,x,y,z,progress,s,target,tier,custom);}
         String encode(){return id+","+type+","+style+","+x+","+y+","+z+","+progress+","+status+","+target+","+tier+","+String.join("|",custom.stream().map(p->p.dx()+":"+p.dy()+":"+p.dz()+":"+p.block()+":"+p.cost()).toList());}
         static Order decode(String s){String[] a=s.split(",",-1);List<Placement> plan=new ArrayList<>();

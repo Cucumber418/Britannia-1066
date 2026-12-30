@@ -54,15 +54,16 @@ final class RealmClient {
                 ctx.client().execute(()->{
                     try{
                         switch(str(msg,"type")){
-                            case "ack" -> ready=num(msg,"protocol")==9;
+                            case "ack" -> ready=num(msg,"protocol")==10;
                             case "hud" -> hud=msg;
                             case "menu" -> {
                                 if(ctx.client().currentScreen instanceof RealmScreen s&&s.same(msg))s.update(msg);
                                 else ctx.client().setScreen(new RealmScreen(msg));
                             }
                             case "plan" -> {if(ctx.client().currentScreen instanceof SettlementScreen scene&&scene.same(msg))scene.update(msg);else ctx.client().setScreen(new SettlementScreen(msg));}
+                            case "charter","resident" -> {if(ctx.client().currentScreen instanceof CompactScreen c&&c.same(msg))c.update(msg);else ctx.client().setScreen(new CompactScreen(msg));}
                             case "flag" -> ctx.client().setScreen(new FlagScreen(msg));
-                            case "close" -> {if(ctx.client().currentScreen instanceof RealmScreen||ctx.client().currentScreen instanceof FlagScreen||ctx.client().currentScreen instanceof SettlementScreen||ctx.client().currentScreen instanceof AtlasScreen map&&map.isBirth())ctx.client().setScreen(null);}
+                            case "close" -> {if(ctx.client().currentScreen instanceof CompactScreen||ctx.client().currentScreen instanceof RealmScreen||ctx.client().currentScreen instanceof FlagScreen||ctx.client().currentScreen instanceof SettlementScreen||ctx.client().currentScreen instanceof AtlasScreen map&&map.isBirth())ctx.client().setScreen(null);}
                         }
                     }catch(RuntimeException ex){if(ctx.client().player!=null)ctx.client().player.sendMessage(Text.literal("§c不列颠界面数据无效，请重新打开。"),false);}
                 });
@@ -73,7 +74,7 @@ final class RealmClient {
         KeyBinding key=overviewKey=KeyBindingHelper.registerKeyBinding(new KeyBinding("key.britannia_atlas.realm_overview",InputUtil.Type.KEYSYM,GLFW.GLFW_KEY_O,"category.britannia_atlas"));
         ClientTickEvents.END_CLIENT_TICK.register(client->{
             if(client.player==null)return;
-            if(!ready&&++ticks%15==0&&ClientPlayNetworking.canSend(REQ))send(new byte[]{0,9});
+            if(!ready&&++ticks%15==0&&ClientPlayNetworking.canSend(REQ))send(new byte[]{0,10});
             while(key.wasPressed()){if(ready&&client.currentScreen==null)send(new byte[]{3});}
         });
         HudRenderCallback.EVENT.register((context,tickCounter)->renderHud(context));

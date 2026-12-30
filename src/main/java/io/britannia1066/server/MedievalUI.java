@@ -60,7 +60,7 @@ public final class MedievalUI implements Listener {
     void shutdown(){active.clear();hudRevision.clear();}
     private void refresh(Player p){
         var q=realm.profile(p.getUniqueId());if(q==null||!plugin.gate().ready(p))return;
-        County c=p.getWorld().getName().equals(plugin.getConfig().getString("world","britannia_chronicle"))?geography.countyAt(p.getLocation().getBlockX(),p.getLocation().getBlockZ()):null;
+        County c=p.getWorld().getName().equals(plugin.getConfig().getString("world","britannia_logistics"))?geography.countyAt(p.getLocation().getBlockX(),p.getLocation().getBlockZ()):null;
         String area=c==null?"海域 · 未属领地":geography.title(geography.title(c.id()).parent()).name()+" - "+geography.title(c.id()).name();
         String primary=realm.primaryTitle(p.getUniqueId()),name=realm.primaryName(p.getUniqueId());
         chatTitles.put(p.getUniqueId(),name);
@@ -212,6 +212,7 @@ public final class MedievalUI implements Listener {
         Menu m=active.get(p.getUniqueId());if(m==null||m.token!=token)return;
         switch(m.kind){
             case VILLAGE -> village(p,m.context);
+            case FOUND -> charter(p);
             case PLAN -> plan(p,m.context);
             case ONLINE -> online(p,Integer.parseInt(m.context));
             case PEOPLE -> people(p,m.context);
@@ -223,19 +224,20 @@ public final class MedievalUI implements Listener {
             default -> {}
         }
     }
-    private void found(Player p){
-        Menu m=menu(p,Kind.FOUND,"",27,"§6建立新村庄");
-        List<String> requirements=new ArrayList<>(List.of("距离现有村庄至少150格","平坦5×7格空地","消耗一张拓殖特许令，建立初始房屋与2名村民","32小麦"));
-        Construction.cost(Construction.starterPlan()).forEach((k,n)->requirements.add(k+" × "+n));button(m,4,Material.OAK_SIGN,"当前位置为建村中心",null,requirements.toArray(String[]::new));
-        button(m,13,Material.EMERALD,"确认建立","submit","填写下方村庄名称，点击确认");
-        button(m,22,Material.BARRIER,"返回总览","back");show(p,m);
+    private void found(Player p){charter(p);}
+    void charter(Player p){
+        if(newborn(p)){birth(p);return;}
+        var a=plugin.charters().assess(p);Menu m=new Menu(Kind.FOUND,a.context(),p.getUniqueId());m.token=++tokenCounter;active.put(p.getUniqueId(),m);
+        JsonObject json=new JsonObject();json.addProperty("type","charter");json.addProperty("token",m.token);json.addProperty("context",a.context());
+        json.addProperty("mode",a.mode());json.addProperty("target",a.target());json.addProperty("free",a.free());json.addProperty("remaining",realm.charters(p.getUniqueId()));
+        JsonArray costs=new JsonArray();for(var c:a.costs()){JsonObject row=new JsonObject();row.addProperty("material",c.material());row.addProperty("label",c.label());row.addProperty("have",c.have());row.addProperty("need",c.need());costs.add(row);}json.add("costs",costs);
+        JsonArray reasons=new JsonArray();a.reasons().forEach(reasons::add);json.add("reasons",reasons);
+        if(p.getOpenInventory().getTopInventory().getType()!=InventoryType.CRAFTING)p.closeInventory();
+        if(!plugin.gate().send(p,json))active.remove(p.getUniqueId());
     }
     void remoteFound(Player p,int token,String name){
         Menu m=active.get(p.getUniqueId());if(m==null||m.token!=token||m.kind!=Kind.FOUND||newborn(p))return;
-        name=name.strip();if(name.isEmpty()||name.length()>20||!name.codePoints().allMatch(c->Character.isLetterOrDigit(c)||c==' '||c=='-'||c=='_')){
-            p.sendMessage("§c村名须为1–20字，允许文字、数字、空格、连字符。");return;
-        }
-        p.performCommand("realm found "+name);
+        plugin.charters().confirm(p,m.context,name);
     }
     void hub(Player p){
         if(newborn(p)){birth(p);return;}
@@ -473,9 +475,9 @@ public final class MedievalUI implements Listener {
         button(m,31,Material.GOLD_INGOT,"§e累计村庄税 "+VillageEconomy.money(v.revenueCents()),"treasury:"+site.county(),"§7成熟作物收获 "+v.harvests()+" 次 · 交易 "+v.trades()+" 次","§7村庄生产及活动价值的10%进入封建税收链");
         button(m,38,Material.PLAYER_HEAD,"§e村民名册与职业","people","§7查看每位村民的适性、体力和职责");
         button(m,40,Material.OAK_PLANKS,"§e村庄鸟瞰图","plan","§7选址建造、升级及施工队列");
-        button(m,42,Material.BARREL,"§e公共建造仓库","warehouse","§7坐标 "+(site.x()+4)+", "+(site.z()-4),"§7将材料放入仓库");
+        button(m,42,Material.CHEST,"§e公共仓库","warehouse","§7默认0级小箱子；建成仓库后优先使用","§7将建材放入公共仓储");
         if(realm.canDesignFlag(p.getUniqueId(),id))button(m,44,Material.WHITE_BANNER,"领地旗帜设计","flag","保存后显示在地图与领地资料");
-        if(!site.primary()&&site.owner().equals("npc"))button(m,46,Material.GOLD_NUGGET,"§e接管NPC村庄","claim","§7需现场100金币和50声望","§7冒险者最多拥有2村");
+        if(!site.primary()&&site.owner().equals("npc"))button(m,46,Material.GOLD_NUGGET,"§e接管NPC村庄","claim","§7首次免费；此后100金币、50声望门槛","§7冒险者最多拥有2村");
         button(m,49,Material.BARRIER,"§e返回鸟瞰图","plan");show(p,m);
     }
     private static Material jobIcon(Residents.Job j){return switch(j){case FARMER->Material.WHEAT;case WOODCUTTER->Material.IRON_AXE;case MINER->Material.IRON_PICKAXE;case SMITH->Material.ANVIL;case TRADER->Material.EMERALD;case BUILDER->Material.OAK_PLANKS;case GUARD->Material.SHIELD;case LABORER->Material.STICK;};}
@@ -488,11 +490,15 @@ public final class MedievalUI implements Listener {
     }
     void person(Player p,String id,int slot){
         var village=realm.villages().village(id);if(village==null)return;var person=realm.villages().residents().person(id,slot,village.population());if(person==null)return;
-        Menu m=menu(p,Kind.PERSON,id+"|"+slot,54,"§6§l"+person.name()+" · "+person.job().label);
-        button(m,4,Material.PLAYER_HEAD,"§e"+person.name(),null,"§7体力 "+person.stamina()+"/100","§7当前："+realm.villages().residents().duty(person),"§7最适合："+person.best().label);
-        for(Residents.Job j:Residents.Job.values()){int i=j.ordinal();button(m,19+i,jobIcon(j),"§e"+j.label+" · "+person.aptitude(j)+(person.job()==j?" §a✔":""),plugin.residents().manager(p,id)?"job:"+j.name():null,"§7职业适性 "+person.aptitude(j)+"/100",plugin.residents().manager(p,id)?"§a点击指派":"§7需村庄管理权限");}
-        button(m,40,Material.EMERALD,"§e交易","trade","§7须在村民旁边");
-        button(m,49,Material.BARRIER,"§e返回村民名册","back");show(p,m);
+        Menu m=new Menu(Kind.PERSON,id+"|"+slot,p.getUniqueId());m.token=++tokenCounter;active.put(p.getUniqueId(),m);
+        JsonObject json=new JsonObject();json.addProperty("type","resident");json.addProperty("token",m.token);json.addProperty("context",m.context);
+        json.addProperty("name",person.name());json.addProperty("job",person.job().label);json.addProperty("stamina",person.stamina());json.addProperty("best",person.best().label);json.addProperty("efficiency",person.efficiency());json.addProperty("duty",realm.villages().residents().duty(person));
+        boolean manager=plugin.residents().manager(p,id);json.addProperty("manager",manager);
+        JsonArray jobs=new JsonArray();for(var j:Residents.Job.values()){JsonObject row=new JsonObject();row.addProperty("name",j.label);row.addProperty("material",jobIcon(j).name());row.addProperty("aptitude",person.aptitude(j));row.addProperty("current",j==person.job());row.addProperty("slot",j.ordinal());jobs.add(row);if(manager)m.actions.put(j.ordinal(),"job:"+j.name());}json.add("jobs",jobs);
+        JsonArray pack=new JsonArray();for(var stack:realm.villages().residents().pack(person).contents()){JsonObject row=new JsonObject();row.addProperty("slot",stack.slot());row.addProperty("material",stack.material());row.addProperty("amount",stack.amount());pack.add(row);}json.add("pack",pack);
+        m.actions.put(40,"trade");m.actions.put(49,"back");
+        if(p.getOpenInventory().getTopInventory().getType()!=InventoryType.CRAFTING)p.closeInventory();
+        if(!plugin.gate().send(p,json))active.remove(p.getUniqueId());
     }
     private void buildMenu(Player p,String id){
         Menu m=menu(p,Kind.BUILD,id,54,"§6§l"+realm.villages().name(id)+" · 建造队列");
@@ -564,7 +570,7 @@ public final class MedievalUI implements Listener {
                 else if(action.equals("people"))people(p,m.context);
                 else if(action.equals("warehouse")){closeMenu(p);plugin.residents().warehouse(p,m.context);}
                 else if(action.equals("flag")&&plugin.residents().local(p,m.context)&&realm.canDesignFlag(p.getUniqueId(),m.context))flagDesigner(p,m.context);
-                else if(action.equals("claim")&&plugin.residents().local(p,m.context))p.performCommand("realm claim");
+                else if(action.equals("claim")&&plugin.residents().local(p,m.context))charter(p);
                 else hub(p);
             }
             case HELP -> hub(p);
@@ -630,7 +636,7 @@ public final class MedievalUI implements Listener {
                 else if(action.equals("people"))people(p,m.context);
                 else if(action.equals("plan")||action.equals("build"))plan(p,m.context);
                 else if(action.equals("warehouse")){closeMenu(p);plugin.residents().warehouse(p,m.context);}
-                else if(action.equals("claim")){closeMenu(p);p.performCommand("realm claim");}
+                else if(action.equals("claim")){charter(p);}
                 else closeMenu(p);
             }
             case PEOPLE -> {if(action.startsWith("person:"))person(p,m.context,Integer.parseInt(action.substring(7)));else village(p,m.context);}

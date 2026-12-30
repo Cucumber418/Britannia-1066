@@ -76,7 +76,7 @@ final class SettlementScreen extends Screen {
             String pending=str(b,"pending");if(!pending.isEmpty()){text(c,fit(pending,w),x,y,DIM);y+=13;}
             else if(num(b,"upgrade")>=0){text(c,"升级至 "+(num(b,"level")+1)+"级",x,y,GOLD);y+=13;y=cost(c,b.getAsJsonArray("cost"),x,y);button(c,"加入升级队列",x,y,w,17,true,false,()->RealmClient.click(token,num(b,"upgrade")),mx,my,true);y+=22;}
             else{text(c,num(b,"level")>=3?"已达最高等级":"仅管理者可升级",x,y,DIM);y+=14;}
-        }else if(q!=null){text(c,fit(str(q,"name"),w),x,y,GOLD);y+=14;text(c,fit(str(q,"status")+" "+num(q,"progress")+"/"+num(q,"total"),w),x,y,DIM);y+=14;if(num(q,"cancel")>=0){button(c,"取消剩余施工",x,y,w,17,true,false,()->RealmClient.click(token,num(q,"cancel")),mx,my,true);y+=22;}}
+        }else if(q!=null){text(c,fit(str(q,"name"),w),x,y,GOLD);y+=14;text(c,fit(str(q,"status")+" "+num(q,"progress")+"/"+num(q,"total"),w),x,y,DIM);y+=12;int pct=100*num(q,"progress")/Math.max(1,num(q,"total"));c.fill(x,y,x+w,y+5,0xff111b16);c.fill(x,y,x+w*pct/100,y+5,0xff83ad78);y+=8;text(c,pct+"%",x,y,GOLD);y+=12;if(num(q,"cancel")>=0){button(c,"取消剩余施工",x,y,w,17,true,false,()->RealmClient.click(token,num(q,"cancel")),mx,my,true);y+=22;}}
         else if(plot&&edit){
             text(c,"选址 "+sx+" / "+sz,x,y,GOLD);y+=13;List<JsonObject> types=list("types");int half=(w-3)/2;
             for(int i=0;i<types.size();i++){int n=i;button(c,str(types.get(i),"name"),x+(i%2)*(half+3),y+(i/2)*17,half,15,true,i==type,()->type=n,mx,my,true);}y+=((types.size()+1)/2)*17+4;

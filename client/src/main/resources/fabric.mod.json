@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "britannia_atlas",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "name": "Britannia 1066",
   "description": "Required integrated medieval interface: realm, residents, construction, court, treasury, atlas and HUD.",
   "environment": "client",

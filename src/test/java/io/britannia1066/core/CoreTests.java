@@ -27,6 +27,14 @@ public final class CoreTests {
         check(residents.assign(c,0,12,Residents.Job.GUARD)&&residents.person(c,0,12).job()==Residents.Job.GUARD,"profession assignment");
         check(residents.output(c,12).food()<farmBefore&&residents.output(c,12).guard()>0,"profession output changes");
         Properties rp=new Properties();residents.save(rp);Residents rr=new Residents();rr.load(rp);check(rr.person(c,0,12).equals(residents.person(c,0,12)),"resident save persistence");
+        Backpack bag=residents.pack(person);
+        check(bag.add("OAK_LOG",130,64)==130&&bag.contents().size()==3,"36-slot stack splitting");
+        check(bag.take("OAK_LOG",65)==65&&bag.count("OAK_LOG")==65,"exact material removal");
+        check(bag.add("WATER_BUCKET",40,1)==34&&bag.contents().size()==36,"unstackable items occupy slots");
+        check(bag.add("OAK_PLANKS",1,64)==0,"full pack rejects excess");
+        Properties inventorySave=new Properties();residents.save(inventorySave);Residents inventoryReload=new Residents();inventoryReload.load(inventorySave);
+        check(inventoryReload.pack(person).contents().equals(bag.contents()),"backpack persistence");
+        check(inventoryReload.remove(c,person.slot(),12)&&inventoryReload.pack(person).empty(),"dead resident pack cleared");
         Construction queue=new Construction();
         check(queue.enqueue(c,Construction.Type.COTTAGE,Construction.Style.STONE,100,70,100),"construction order");
         check(!queue.enqueue(c,Construction.Type.FARM,Construction.Style.THATCH,101,70,101),"reject overlapping plot");
@@ -95,6 +103,12 @@ public final class CoreTests {
         check(local.residents().person(c,dead.slot(),local.village(c).population())==null,"dead identity absent");
         local.infrastructure(c,12,beforeDeath+3,180);local.advanceDay();
         check(local.residents().person(c,dead.slot(),local.village(c).population())==null,"immigration never reuses dead identity");
+        Realm freeRealm=new Realm(g);freeRealm.register(a,"A");freeRealm.chooseOrigin(a,c);
+        var freeTargets=freeRealm.villages().sites().stream().filter(site->!site.primary()).limit(2).toList();
+        check(freeRealm.freeCharter(a)&&freeRealm.claimVillage(a,freeTargets.get(0).id()).ok(),"first claim free with zero wealth");
+        check(freeRealm.profile(a).coins()==0&&freeRealm.charters(a)==1&&!freeRealm.freeCharter(a),"free charter consumes one use");
+        check(!freeRealm.claimVillage(a,freeTargets.get(1).id()).ok()&&freeRealm.charters(a)==1,"second claim requires wealth");
+        check(order.step().rewind(0).progress()==0,"blueprint verification can rewind");
         check(r.charters(a)==2,"two new settlement charters");check(r.spendCharter(a)&&r.spendCharter(a)&&!r.spendCharter(a),"charters cannot exceed two uses");
         check(queue.enqueue("wall",Construction.Type.WALL,Construction.Style.STONE,100,70,100)&&queue.enqueue("wall",Construction.Type.WALL,Construction.Style.STONE,109,70,100),"adjacent wall segments");
         check(Construction.halfX(Construction.Type.WALL_NS,Construction.Style.STONE)==0&&Construction.halfZ(Construction.Type.WALL_NS,Construction.Style.STONE)==4&&queue.enqueue("wall",Construction.Type.WALL_NS,Construction.Style.STONE,104,70,105),"north-south wall joins horizontal wall");

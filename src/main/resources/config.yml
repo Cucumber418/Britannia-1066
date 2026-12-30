@@ -1,5 +1,5 @@
 # Must match level-name in server.properties.
-world: britannia_chronicle
+world: britannia_logistics
 
 # Read-only high-resolution browser atlas, local computer only.
 strategy-atlas: false

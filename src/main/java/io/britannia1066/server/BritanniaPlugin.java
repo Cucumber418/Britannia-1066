@@ -41,8 +41,8 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         return new BritanniaGenerator(map);
     }
     @Override public void onEnable(){
-        saveDefaultConfig();playWorld=getConfig().getString("world","britannia_chronicle");
-        if(!playWorld.equals("britannia_chronicle")){getLogger().severe("v0.9 requires a new geographic world directory; unpack the new playtest package.");getServer().getPluginManager().disablePlugin(this);getServer().shutdown();return;}
+        saveDefaultConfig();playWorld=getConfig().getString("world","britannia_logistics");
+        if(!playWorld.equals("britannia_logistics")){getLogger().severe("v0.10 requires a new geographic world directory; unpack the new playtest package.");getServer().getPluginManager().disablePlugin(this);getServer().shutdown();return;}
         courtKey=new NamespacedKey(this,"court");guardKey=new NamespacedKey(this,"guard");guardOwnerKey=new NamespacedKey(this,"guard_owner");
         try{realm=Realm.load(map,statePath());}catch(Exception e){
             getLogger().severe("不能安全读取存档，拒绝启动玩法插件："+e.getMessage());
@@ -267,24 +267,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
                 case "villages" -> {
                     var site=realm.villages().sites();for(var v:site)if(current==null||v.county().equals(current))tell(p,v.id()+" "+v.name()+" ("+v.x()+", "+v.z()+")");
                 }
-                case "found" -> {
-                    if(a.length<2||current==null||!realm.canOwnVillage(uuid)){tell(p,"/realm found <村名>；冒险者最多拥有2个村庄");break;}
-                    String name=String.join(" ",Arrays.copyOfRange(a,1,a.length));
-                    int x=p.getLocation().getBlockX(),z=p.getLocation().getBlockZ();
-                    if(!realm.villages().canFound(x,z)||!p.getLocation().subtract(0,1,0).getBlock().getType().isSolid()){tell(p,"须在距离既有村庄至少150格的陆地上建立");break;}
-                    if(!charters.available(p)){tell(p,"需要一张本人拓殖特许令");break;}
-                    int y=p.getLocation().getBlockY()-1;if(!residents.starterSpace(p,x,y,z)){tell(p,"请选择平坦、无障碍的5×7格空地（清理草木后再试）");break;}
-                    List<ItemStack> cost=new ArrayList<>();Construction.cost(Construction.starterPlan()).forEach((k,n)->cost.add(new ItemStack(Material.valueOf(k),n)));cost.add(new ItemStack(Material.WHEAT,32));
-                    if(cost.stream().anyMatch(i->!p.getInventory().containsAtLeast(i,i.getAmount()))){tell(p,"建村材料："+Construction.cost(Construction.starterPlan())+"，32小麦");break;}
-                    var site=realm.villages().found(uuid,name,x,z);if(site==null){tell(p,"村名或位置无效");break;}
-                    for(ItemStack i:cost)p.getInventory().removeItem(i);residents.starter(p.getWorld(),site,y);realm.spendCharter(uuid);charters.sync(p);save();tell(p,"建立 "+site.name()+"，初始住宅与2名人口，消耗一张拓殖特许令。");residents.sync();ui.plan(p,site.id());
-
-                }
-                case "claim" -> {
-                    if(current==null){tell(p,"必须位于玩法世界陆地");break;}
-                    var site=realm.villages().at(p.getLocation().getBlockX(),p.getLocation().getBlockZ());
-                    if(site==null){tell(p,"必须到达目标乡村");break;}if(!charters.available(p)){tell(p,"需要一张本人拓殖特许令");break;}var claim=realm.claimVillage(uuid,site.id());result(p,claim);if(claim.ok()){charters.sync(p);ui.plan(p,site.id());}
-                }
+                case "found","claim" -> ui.charter(p);
                 case "treasury" -> {
                     String target=a.length>=2?a[1]:current;
                     if(map.title(target)==null){tell(p,"请指定头衔ID");break;}

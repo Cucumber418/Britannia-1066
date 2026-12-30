@@ -1,5 +1,5 @@
 settings:
   allow-end: false
 worlds:
-  britannia_chronicle:
+  britannia_logistics:
     generator: Britannia1066
