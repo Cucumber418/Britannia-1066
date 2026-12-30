@@ -15,7 +15,7 @@ import java.util.regex.*;
 final class RealmScreen extends Screen {
     private static final int BG=0xff141c1a,FRAME=0xff333d31,GOLD=0xffd9b678,GOLD_BRIGHT=0xfff4dca1,INK=0xffeee5cd,DIM=0xffaab6a6,CARD=0xff24302a,ACCENT=0xff53755b,EDGE=0xff625940;
     private static final Pattern BAR=Pattern.compile("(体力|本职适性|职业适性|综合评分)\\s*(\\d+)/100");
-    private record Card(int slot,String name,String material,String section,boolean action,List<String> lore){}
+    private record Card(int slot,String name,String material,String section,boolean action,String flag,List<String> lore){}
     private record Placed(Card card,int x,int y,int w,int h,List<OrderedText> name,List<OrderedText> lines){}
     private record Heading(String text,int y){}
     private record Nav(String text,int x,int y,int w,int h,int target){boolean contains(double px,double py){return px>=x&&px<x+w&&py>=y&&py<y+h;}}
@@ -24,19 +24,20 @@ final class RealmScreen extends Screen {
     private final List<Placed> placed=new ArrayList<>();
     private final List<Heading> headings=new ArrayList<>();
     private final List<Nav> nav=new ArrayList<>();
-    private int top=52,bottom=10,left,contentW,total,cols,ticks,sinceClick,scroll;
+    private int top=57,bottom=10,left,contentW,total,cols,ticks,sinceClick,scroll;
     private TextFieldWidget nameField;
     RealmScreen(JsonObject data){super(Text.literal(RealmClient.str(data,"title")));update(data);}
     boolean same(JsonObject next){return RealmClient.str(data,"kind").equals(RealmClient.str(next,"kind"))&&RealmClient.str(data,"context").equals(RealmClient.str(next,"context"));}
     void update(JsonObject next){
         data=next;List<Card> result=new ArrayList<>();
         if(next.has("cards"))for(JsonElement element:next.getAsJsonArray("cards")){JsonObject o=element.getAsJsonObject();List<String> lore=new ArrayList<>();for(JsonElement e:o.getAsJsonArray("lore"))lore.add(e.getAsString());
-            result.add(new Card(RealmClient.num(o,"slot"),RealmClient.str(o,"name"),RealmClient.str(o,"material"),RealmClient.str(o,"section"),o.get("action").getAsBoolean(),List.copyOf(lore)));
+            result.add(new Card(RealmClient.num(o,"slot"),RealmClient.str(o,"name"),RealmClient.str(o,"material"),RealmClient.str(o,"section"),o.get("action").getAsBoolean(),RealmClient.str(o,"flag"),List.copyOf(lore)));
         }cards=List.copyOf(result);if(textRenderer!=null&&width>0)layout();
     }
     private String kind(){return RealmClient.str(data,"kind");}
     private int token(){return RealmClient.num(data,"token");}
     @Override public boolean shouldPause(){return false;}
+    @Override public void renderBackground(DrawContext g,int mx,int my,float delta){}
     @Override protected void init(){
         nameField=null;layout();
         if(kind().equals("FOUND")){int fieldW=Math.min(180,width-30);nameField=new TextFieldWidget(textRenderer,(width-fieldW)/2,height-26,fieldW,18,Text.literal("村庄名称"));nameField.setMaxLength(20);nameField.setPlaceholder(Text.literal("输入村庄名称"));addDrawableChild(nameField);setInitialFocus(nameField);}
@@ -79,6 +80,7 @@ final class RealmScreen extends Screen {
     private void rect(DrawContext g,int x,int y,int w,int h,int fill,int border){g.fill(x,y,x+w,y+h,fill);g.drawBorder(x,y,w,h,border);}
     private void icon(DrawContext g,Card card,int x,int y){
         rect(g,x,y,25,25,0xff17241d,0xff71634b);
+        if(!card.flag().isEmpty()){HeraldryRenderer.draw(g,card.flag(),x+3,y+6,19,13);return;}
         try{ItemStack icon=new ItemStack(Registries.ITEM.get(Identifier.ofVanilla(card.material.toLowerCase(Locale.ROOT))));g.drawItem(icon,x+4,y+4);}catch(RuntimeException ignored){}
     }
     private void card(DrawContext g,Placed p,int mx,int my){
@@ -98,10 +100,10 @@ final class RealmScreen extends Screen {
     private int controlY(){return top-21;}
     private void header(DrawContext g,int mx,int my){
         g.fill(0,0,width,top,0xff222a22);g.fill(0,top-2,width,top,0xff8a704a);
-        label(g,"BRITANNIA 1066",10,5,GOLD);
-        String title=RealmClient.str(data,"title");label(g,truncate(title,width-20),10,17,GOLD_BRIGHT);
-        String resource="金币 "+RealmClient.str(RealmClient.hud,"coins")+" · 声望 "+RealmClient.str(RealmClient.hud,"prestige");
-        if(width>=345)label(g,truncate(resource,width-145),Math.max(135,width-10-textRenderer.getWidth(resource)),5,GOLD);
+        StatusBar.draw(g,textRenderer,width,0);
+        String title=RealmClient.str(data,"title"),flag=RealmClient.str(data,"flag");int tx=10;
+        if(!flag.isBlank()){HeraldryRenderer.draw(g,flag,10,22,22,14);tx=39;}
+        label(g,truncate(title,width-tx-10),tx,24,GOLD_BRIGHT);
         String[] names={"总览","刷新","关闭"};
         for(int i=0;i<3;i++){int x=controlX(i),y=controlY(),w=controlWidth();boolean h=mx>=x&&mx<x+w&&my>=y&&my<y+17;rect(g,x,y,w,17,i==2?0xff362b27:0xff26392f,h?GOLD:EDGE);g.drawCenteredTextWithShadow(textRenderer,names[i],x+w/2,y+4,GOLD);}
         int available=controlX(0)-15;
@@ -119,7 +121,8 @@ final class RealmScreen extends Screen {
         g.disableScissor();
         if(maxScroll()>0){int h=height-top-bottom;int thumb=Math.max(13,h*h/Math.max(h,total));int y=top+(h-thumb)*scroll/maxScroll();g.fill(width-7,top,width-4,height-bottom,0xff27362a);g.fill(width-7,y,width-4,y+thumb,GOLD);}
         g.fill(0,height-bottom,width,height,0xff222a22);g.fill(0,height-bottom,width,height-bottom+1,0xff796443);
-        super.render(g,mx,my,delta);
+        // Screen.render calls renderBackground in current Minecraft versions; never blur already drawn widgets.
+        if(nameField!=null)nameField.render(g,mx,my,delta);
     }
     @Override public void tick(){if(++ticks%100==0&&ticks-sinceClick>60&&Set.of("VILLAGE","PEOPLE","PERSON","BUILD","TREASURY","HUB").contains(kind()))RealmClient.refresh(token());}
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){scroll=Math.max(0,Math.min(maxScroll(),scroll-(int)Math.round(vertical*44)));return true;}

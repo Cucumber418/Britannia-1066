@@ -8,7 +8,7 @@ import java.util.stream.IntStream;
 
 /** High-resolution original atlas raster and exact county-id mask, both aligned to Minecraft coordinates. */
 public final class AtlasExport {
-    public static final int SIZE=1536,SPAN=10000,X0=Atlas.CENTER_X-SPAN/2,Z0=Atlas.CENTER_Z-SPAN/2;
+    public static final int SIZE=3072,SPAN=10000,X0=Atlas.CENTER_X-SPAN/2,Z0=Atlas.CENTER_Z-SPAN/2;
     private static int color(Ecology.Zone zone,int h){
         return switch(zone){
             case OCEAN,DEEP_OCEAN -> rgb(40+Math.max(0,h-38)/2,63+Math.max(0,h-38)/2,88+Math.max(0,h-38)/2);

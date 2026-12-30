@@ -1,5 +1,5 @@
 name: Britannia1066
-version: 0.7.0
+version: 0.8.0
 main: io.britannia1066.server.BritanniaPlugin
 api-version: '1.21'
 load: STARTUP

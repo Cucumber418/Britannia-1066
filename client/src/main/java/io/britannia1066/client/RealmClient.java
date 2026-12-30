@@ -54,13 +54,14 @@ final class RealmClient {
                 ctx.client().execute(()->{
                     try{
                         switch(str(msg,"type")){
-                            case "ack" -> ready=num(msg,"protocol")==7;
+                            case "ack" -> ready=num(msg,"protocol")==8;
                             case "hud" -> hud=msg;
                             case "menu" -> {
                                 if(ctx.client().currentScreen instanceof RealmScreen s&&s.same(msg))s.update(msg);
                                 else ctx.client().setScreen(new RealmScreen(msg));
                             }
-                            case "close" -> {if(ctx.client().currentScreen instanceof RealmScreen)ctx.client().setScreen(null);}
+                            case "flag" -> ctx.client().setScreen(new FlagScreen(msg));
+                            case "close" -> {if(ctx.client().currentScreen instanceof RealmScreen||ctx.client().currentScreen instanceof FlagScreen||ctx.client().currentScreen instanceof AtlasScreen map&&map.isBirth())ctx.client().setScreen(null);}
                         }
                     }catch(RuntimeException ex){if(ctx.client().player!=null)ctx.client().player.sendMessage(Text.literal("§c不列颠界面数据无效，请重新打开。"),false);}
                 });
@@ -71,7 +72,7 @@ final class RealmClient {
         KeyBinding key=overviewKey=KeyBindingHelper.registerKeyBinding(new KeyBinding("key.britannia_atlas.realm_overview",InputUtil.Type.KEYSYM,GLFW.GLFW_KEY_O,"category.britannia_atlas"));
         ClientTickEvents.END_CLIENT_TICK.register(client->{
             if(client.player==null)return;
-            if(!ready&&++ticks%15==0&&ClientPlayNetworking.canSend(REQ))send(new byte[]{0,7});
+            if(!ready&&++ticks%15==0&&ClientPlayNetworking.canSend(REQ))send(new byte[]{0,8});
             while(key.wasPressed()){if(ready&&client.currentScreen==null)send(new byte[]{3});}
         });
         HudRenderCallback.EVENT.register((context,tickCounter)->renderHud(context));
@@ -82,18 +83,16 @@ final class RealmClient {
     static void hub(){send(new byte[]{3});}
     static void refresh(int token){send(ByteBuffer.allocate(5).put((byte)4).putInt(token).array());}
     static void found(int token,String name){byte[] a=name.getBytes(StandardCharsets.UTF_8);if(a.length<=80)send(ByteBuffer.allocate(5+a.length).put((byte)5).putInt(token).put(a).array());}
+    static void birth(String id){byte[] a=id.getBytes(StandardCharsets.UTF_8);if(a.length<=64)send(ByteBuffer.allocate(1+a.length).put((byte)6).put(a).array());}
+    static void saveFlag(int token,String design){byte[] a=design.getBytes(StandardCharsets.UTF_8);if(a.length<=32)send(ByteBuffer.allocate(5+a.length).put((byte)7).putInt(token).put(a).array());}
     static String str(JsonObject o,String k){try{return o.get(k).getAsString();}catch(Exception e){return "";}}
     static int num(JsonObject o,String k){try{return o.get(k).getAsInt();}catch(Exception e){return 0;}}
     private static void renderHud(DrawContext c){
         MinecraftClient client=MinecraftClient.getInstance();if(!ready||client.player==null||client.options.hudHidden||client.currentScreen!=null||!hud.has("area"))return;
         var tr=client.textRenderer;int w=client.getWindow().getScaledWidth(),mid=w/2;
-        String area=str(hud,"area"),coin="金币 "+str(hud,"coins"),prestige="声望 "+str(hud,"prestige");
-        int strip=Math.min(w-20,Math.max(148,tr.getWidth(area)+30)),x=mid-strip/2;
-        c.fill(x,3,x+strip,29,0xe621281f);c.drawBorder(x,3,strip,26,0xffb99a60);c.fill(x+3,5,x+strip-3,6,0xff5c543d);
-        c.drawCenteredTextWithShadow(tr,area,mid,7,0xfff3e5be);
-        int full=tr.getWidth(coin)+tr.getWidth(prestige)+26,start=mid-full/2;
-        c.drawTextWithShadow(tr,coin,start,18,0xffffd17b);c.drawTextWithShadow(tr,"·",start+tr.getWidth(coin)+10,18,0xff9c9c82);c.drawTextWithShadow(tr,prestige,start+tr.getWidth(coin)+26,18,0xffd8b8ff);
-        // A small unobtrusive shortcut hint, only when it does not crowd the central resource bar.
-        String hint="["+keyName()+"] 领地总览";if(w>=420)c.drawTextWithShadow(tr,hint,w-tr.getWidth(hint)-8,6,0xffc7ba98);
+        StatusBar.draw(c,tr,w,0);
+        String area=str(hud,"area");int sw=Math.min(w-12,tr.getWidth(area)+16);
+        c.fill(mid-sw/2,StatusBar.HEIGHT+2,mid+sw/2,StatusBar.HEIGHT+15,0xc9212b22);
+        c.drawCenteredTextWithShadow(tr,tr.trimToWidth(area,Math.max(1,sw-8)),mid,StatusBar.HEIGHT+4,0xffd0c6a8);
     }
 }

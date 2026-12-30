@@ -35,7 +35,7 @@ public final class MedievalUI implements Listener {
     private static class State{
         Atlas.Mode mode=Atlas.Mode.TERRAIN;int zoom=0,cx=Atlas.CENTER_X,cz=Atlas.CENTER_Z;String lastFrame="";
     }
-    private enum Kind{BIRTH,CONFIRM,MAP,COURT,VILLAGE,TREASURY,PEOPLE,PERSON,BUILD,STYLE,HUB,HELP,CABINET,GOVERNANCE,TITLE,TARGET,VILLAGE_LIST,FOUND}
+    private enum Kind{BIRTH,CONFIRM,MAP,COURT,VILLAGE,TREASURY,PEOPLE,PERSON,BUILD,STYLE,HUB,HELP,CABINET,GOVERNANCE,TITLE,TARGET,VILLAGE_LIST,FOUND,FLAG,PRIMARY,DEMESNE,DEMESNE_CONFIRM}
     private static final class Menu implements InventoryHolder{
         final Kind kind;final String context;final UUID player;final Map<Integer,String> actions=new HashMap<>();Inventory inventory;String title;int token;
         Menu(Kind kind,String context,UUID player){this.kind=kind;this.context=context;this.player=player;}
@@ -60,9 +60,11 @@ public final class MedievalUI implements Listener {
         var q=realm.profile(p.getUniqueId());if(q==null||!plugin.gate().ready(p))return;
         County c=p.getWorld().getName().equals(plugin.getConfig().getString("world","britannia_organic"))?geography.countyAt(p.getLocation().getBlockX(),p.getLocation().getBlockZ()):null;
         String area=c==null?"海域 · 未属领地":geography.title(geography.title(c.id()).parent()).name()+" - "+geography.title(c.id()).name();
-        String key=area+"|"+q.coins()+"|"+q.prestige()+"|"+realm.economy("c_london").days();
+        String primary=realm.primaryTitle(p.getUniqueId()),name=realm.primaryName(p.getUniqueId());
+        String flag=primary.equals(Realm.ADVENTURER)?"":realm.flag(primary).encode();
+        String key=area+"|"+q.coins()+"|"+q.prestige()+"|"+realm.economy("c_london").days()+"|"+name+"|"+flag;
         if(key.equals(hudRevision.get(p.getUniqueId())))return;
-        JsonObject json=new JsonObject();json.addProperty("type","hud");json.addProperty("area",area);json.addProperty("coins",q.coins());json.addProperty("prestige",q.prestige());json.addProperty("days",realm.economy("c_london").days());
+        JsonObject json=new JsonObject();json.addProperty("type","hud");json.addProperty("area",area);json.addProperty("primary",name);json.addProperty("primaryFlag",flag);json.addProperty("coins",q.coins());json.addProperty("prestige",q.prestige());json.addProperty("days",realm.economy("c_london").days());
         if(plugin.gate().send(p,json))hudRevision.put(p.getUniqueId(),key);
     }
     private boolean bound(ItemStack stack){return stack!=null&&stack.hasItemMeta()&&stack.getItemMeta().getPersistentDataContainer().has(atlasKey,PersistentDataType.STRING);}
@@ -159,7 +161,7 @@ public final class MedievalUI implements Listener {
             case HUB -> slot<20?"我的角色与领地":"王国事务";
             case HELP -> "分类指令";
             case CABINET -> slot<40?"内阁职位":"治理";
-            case GOVERNANCE,TITLE -> slot<20?"领地概要":"治理与权限";
+            case GOVERNANCE,TITLE,PRIMARY,DEMESNE,DEMESNE_CONFIRM -> slot<20?"领地概要":"治理与权限";
             case VILLAGE_LIST -> slot==49?"导航":"聚落";
             default -> action?"可用操作":"详情";
         };
@@ -169,11 +171,14 @@ public final class MedievalUI implements Listener {
         if(p.getOpenInventory().getTopInventory().getType()!=InventoryType.CRAFTING)p.closeInventory();
         m.token=++tokenCounter;active.put(p.getUniqueId(),m);
         JsonObject json=new JsonObject();json.addProperty("type","menu");json.addProperty("token",m.token);json.addProperty("kind",m.kind.name());json.addProperty("context",m.context);json.addProperty("title",clean(m.title));
+        if(geography.title(m.context)!=null||realm.villages().site(m.context)!=null)json.addProperty("flag",realm.flag(m.context).encode());
         JsonArray cards=new JsonArray();
         for(int i=0;i<m.inventory.getSize();i++){
             ItemStack item=m.inventory.getItem(i);if(item==null||!item.hasItemMeta())continue;var meta=item.getItemMeta();String name=clean(meta.getDisplayName());
             if(name.isBlank())continue;
             JsonObject card=new JsonObject();card.addProperty("slot",i);card.addProperty("name",name);card.addProperty("material",item.getType().name());card.addProperty("action",m.actions.containsKey(i));card.addProperty("section",section(m,i,m.actions.containsKey(i)));
+            String act=m.actions.getOrDefault(i,"");String target=act.startsWith("governance:")?act.substring(11):act.startsWith("village:")?act.substring(8):act.startsWith("primary:")?act.substring(8):act.startsWith("demesne:")?act.substring(8):"";
+            if(geography.title(target)!=null||realm.villages().site(target)!=null)card.addProperty("flag",realm.flag(target).encode());
             JsonArray lore=new JsonArray();if(meta.getLore()!=null)for(String line:meta.getLore())lore.add(clean(line));card.add("lore",lore);cards.add(card);
         }
         json.add("cards",cards);
@@ -227,7 +232,7 @@ public final class MedievalUI implements Listener {
         County c=geography.countyAt(p.getLocation().getBlockX(),p.getLocation().getBlockZ());
         button(m,1,Material.PLAYER_HEAD,p.getName(),null,"金币 "+q.coins(),"声望 "+q.prestige(),"出身 "+geography.title(q.origin()).name());
         button(m,3,Material.WRITABLE_BOOK,"当前委托",null,q.quest().isBlank()?"尚未领取":q.quest(),"在宫廷与领主交谈，领取和交付任务");
-        button(m,5,Material.GOLDEN_HELMET,"我的头衔",null,realm.holdings(p.getUniqueId()).isEmpty()?"冒险者 · 无封地":String.join(" · ",realm.holdings(p.getUniqueId()).stream().map(id->geography.title(id).name()).toList()));
+        button(m,5,Material.GOLDEN_HELMET,"主头衔 · "+realm.primaryName(p.getUniqueId()),"primary","点击设置主头衔","当前实际持有 "+realm.holdings(p.getUniqueId()).size()+" 个头衔");
         if(c!=null){
             var e=realm.economy(c.id());button(m,7,Material.COMPASS,geography.title(c.id()).name(),null,geography.title(geography.title(c.id()).parent()).name(),"人口 "+e.population()+" · 粮食 "+e.food(),"领主 "+realm.displayOwner(c.id()));
             button(m,20,Material.OAK_SIGN,"当前伯爵领聚落","villages:"+c.id(),"查看本地全部聚落及坐标");
@@ -239,6 +244,9 @@ public final class MedievalUI implements Listener {
         button(m,32,Material.FILLED_MAP,"战略地图","map","全屏地形、政治、经济与军事图层");
         button(m,34,Material.WRITTEN_BOOK,"冒险者手册","help","全部项目指令及玩法");
         button(m,36,Material.GOLDEN_HELMET,"我的领地治理","titles","管理自己持有的头衔");
+        if(realm.hasSuperiorTitle(p.getUniqueId())){
+            String direct=realm.demesne(p.getUniqueId());button(m,40,Material.IRON_HELMET,"直辖领地","demesne",direct.isEmpty()?"尚未指定":"现任直辖："+geography.title(direct).name(),"公爵及以上可选择一个下辖伯爵领");
+        }
         button(m,49,Material.BARRIER,"返回游戏","close");show(p,m);
     }
     void help(Player p){
@@ -265,6 +273,8 @@ public final class MedievalUI implements Listener {
         button(m,20,Material.GOLD_BLOCK,"头衔金库","treasury:"+id);
         button(m,22,Material.BOOK,"内阁","cabinet:"+id);
         if(lord){
+            button(m,18,Material.WHITE_BANNER,"领地旗帜设计","flag","实时预览、自选底色、分割与徽记");
+            if(t.rank().ordinal()<=Rank.DUCHY.ordinal())button(m,19,Material.IRON_HELMET,"选择直辖伯爵领","demesne","从自己法理下辖的伯爵领选择");
             button(m,24,Material.WRITABLE_BOOK,"授予直属头衔","grant","选择直属头衔，再选择在线玩家");
             if(t.rank()==Rank.COUNTY){
                 button(m,27,Material.STICK,"城堡第一角","cmd:castle pos1","站在拟定城堡第一角");
@@ -278,6 +288,51 @@ public final class MedievalUI implements Listener {
             }
         }
         button(m,49,Material.BARRIER,"返回总览","back");show(p,m);
+    }
+    void primary(Player p,int page){
+        if(newborn(p)){birth(p);return;}
+        List<String> choices=new ArrayList<>();choices.add(Realm.ADVENTURER);choices.addAll(realm.holdings(p.getUniqueId()).stream().sorted(Comparator.comparingInt((String t)->geography.title(t).rank().ordinal()).thenComparing(t->t)).toList());
+        int pages=Math.max(1,(choices.size()+44)/45);page=Math.max(0,Math.min(pages-1,page));
+        Menu m=menu(p,Kind.PRIMARY,String.valueOf(page),54,"§6选择主头衔 · "+(page+1)+"/"+pages);
+        String current=realm.primaryTitle(p.getUniqueId());
+        for(int i=page*45,j=0;i<choices.size()&&j<45;i++,j++){
+            String id=choices.get(i);boolean adventurer=id.equals(Realm.ADVENTURER);
+            button(m,j,adventurer?Material.LEATHER_HELMET:Material.GOLDEN_HELMET,(adventurer?"冒险者身份":geography.title(id).rulerName())+(current.equals(id)?" · 当前":""),"primary:"+id,"选择后立即更新顶部主头衔");
+        }
+        if(page>0)button(m,45,Material.ARROW,"上一页","page:"+(page-1));
+        if(page+1<pages)button(m,53,Material.ARROW,"下一页","page:"+(page+1));
+        button(m,49,Material.BARRIER,"返回总览","back");show(p,m);
+    }
+    void demesne(Player p){
+        if(!realm.hasSuperiorTitle(p.getUniqueId())){p.sendMessage("§c仅公爵及以上领主可选择直辖领地。");return;}
+        Menu m=menu(p,Kind.DEMESNE,"",54,"§6指定直辖伯爵领");
+        int i=0;String current=realm.demesne(p.getUniqueId());
+        for(County county:geography.counties())if(realm.canSelectDemesne(p.getUniqueId(),county.id())){
+            String id=county.id();button(m,i++,Material.IRON_HELMET,geography.title(id).name()+(id.equals(current)?" · 当前":""),"demesne:"+id,"现任 "+realm.displayOwner(id),"点击查看并确认；不会传送");
+        }
+        button(m,49,Material.BARRIER,"返回总览","back");show(p,m);
+    }
+    private void confirmDemesne(Player p,String id){
+        if(!realm.canSelectDemesne(p.getUniqueId(),id)){demesne(p);return;}
+        Menu m=menu(p,Kind.DEMESNE_CONFIRM,id,27,"§6确认直辖领地");
+        button(m,4,Material.IRON_HELMET,geography.title(id).name(),null,"现任 "+realm.displayOwner(id),realm.isLord(p.getUniqueId(),id)?"你已持有此伯爵领":"确认将NPC伯爵领转为你的直接所有；原领主会产生不满","不会传送");
+        button(m,11,Material.RED_WOOL,"返回","back");button(m,15,Material.LIME_WOOL,"确认直辖","confirm");show(p,m);
+    }
+    void flagDesigner(Player p,String id){
+        if(newborn(p)||!realm.canDesignFlag(p.getUniqueId(),id)){p.sendMessage("§c只有领地现任所有者可以设计旗帜。");return;}
+        Menu m=new Menu(Kind.FLAG,id,p.getUniqueId());m.token=++tokenCounter;active.put(p.getUniqueId(),m);m.actions.put(49,"back");
+        JsonObject json=new JsonObject();json.addProperty("type","flag");json.addProperty("token",m.token);json.addProperty("id",id);
+        json.addProperty("title",geography.title(id)!=null?geography.title(id).name():realm.villages().name(id));json.addProperty("design",realm.flag(id).encode());
+        if(!plugin.gate().send(p,json))active.remove(p.getUniqueId());
+    }
+    private void flagBack(Player p,String id){if(geography.title(id)!=null)governance(p,id);else village(p,id);}
+    void remoteFlag(Player p,int token,String encoded){
+        Menu m=active.get(p.getUniqueId());if(m==null||m.token!=token||m.kind!=Kind.FLAG||newborn(p))return;
+        try{
+            var result=realm.designFlag(p.getUniqueId(),m.context,Heraldry.decode(encoded));
+            p.sendMessage((result.ok()?"§a":"§c")+result.message());
+            if(result.ok()){plugin.saveNow();refresh(p);flagBack(p,m.context);}
+        }catch(IllegalArgumentException e){p.sendMessage("§c旗帜参数无效。");}
     }
     private void titles(Player p,String parent,boolean grant){
         Menu m=menu(p,Kind.TITLE,(grant?"grant|":"own|")+parent,54,grant?"§6选择直属头衔":"§6我的头衔");
@@ -293,6 +348,15 @@ public final class MedievalUI implements Listener {
         button(m,49,Material.BARRIER,"返回","back");show(p,m);
     }
     void birth(Player p){
+        if(!newborn(p)){hub(p);return;}
+        active.remove(p.getUniqueId());
+        if(plugin.strategy()==null||!plugin.strategy().openClient(p))birthFallback(p);
+    }
+    void remoteBirth(Player p,String id){
+        if(!newborn(p)||geography.county(id)==null)return;
+        if(plugin.chooseBirth(p,id)){closeMenu(p);refresh(p);}
+    }
+    private void birthFallback(Player p){
         Menu m=menu(p,Kind.BIRTH,"",54,"§6§l1066  ·  选择你的出身");
         int i=0;for(County c:geography.counties()){
             Title t=geography.title(c.id()),d=geography.title(t.parent()),k=geography.title(d.parent());
@@ -354,6 +418,7 @@ public final class MedievalUI implements Listener {
         button(m,38,Material.PLAYER_HEAD,"§e村民名册与职业","people","§7查看每位村民的适性、体力和职责");
         button(m,40,Material.OAK_PLANKS,"§e建筑队列","build","§7施工订单、建筑风格和材料");
         button(m,42,Material.BARREL,"§e公共建造仓库","warehouse","§7坐标 "+(site.x()+4)+", "+(site.z()-4),"§7将材料放入仓库");
+        if(realm.canDesignFlag(p.getUniqueId(),id))button(m,44,Material.WHITE_BANNER,"领地旗帜设计","flag","保存后显示在地图与领地资料");
         if(!site.primary()&&site.owner().equals("npc"))button(m,46,Material.GOLD_NUGGET,"§e接管NPC村庄","claim","§7需现场100金币和50声望","§7冒险者最多拥有2村");
         button(m,49,Material.BARRIER,"§c关闭","close");show(p,m);
     }
@@ -426,6 +491,8 @@ public final class MedievalUI implements Listener {
                 else if(action.startsWith("cabinet:"))cabinet(p,action.substring(8));
                 else if(action.startsWith("governance:"))governance(p,action.substring(11));
                 else if(action.equals("titles"))titles(p,"",false);
+                else if(action.equals("primary"))primary(p,0);
+                else if(action.equals("demesne"))demesne(p);
                 else if(action.equals("found"))found(p);
                 else if(action.equals("map"))openAtlas(p);
                 else if(action.equals("help"))help(p);else closeMenu(p);
@@ -436,6 +503,8 @@ public final class MedievalUI implements Listener {
             case GOVERNANCE -> {
                 if(action.startsWith("treasury:"))treasury(p,action.substring(9));
                 else if(action.startsWith("cabinet:"))cabinet(p,action.substring(8));
+                else if(action.equals("flag"))flagDesigner(p,m.context);
+                else if(action.equals("demesne"))demesne(p);
                 else if(action.equals("grant")&&realm.isLord(p.getUniqueId(),m.context))titles(p,m.context,true);
                 else if((action.equals("allow")||action.equals("deny"))&&realm.isLord(p.getUniqueId(),m.context))targets(p,"castle "+action,"governance:"+m.context);
                 else if(action.startsWith("cmd:")&&realm.isLord(p.getUniqueId(),m.context)){
@@ -443,6 +512,15 @@ public final class MedievalUI implements Listener {
                     governance(p,m.context);
                 }else hub(p);
             }
+            case PRIMARY -> {
+                if(action.startsWith("primary:")){var result=realm.setPrimaryTitle(p.getUniqueId(),action.substring(8));p.sendMessage((result.ok()?"§a":"§c")+result.message());if(result.ok()){plugin.saveNow();refresh(p);}primary(p,Integer.parseInt(m.context));}
+                else if(action.startsWith("page:"))primary(p,Integer.parseInt(action.substring(5)));else hub(p);
+            }
+            case DEMESNE -> {if(action.startsWith("demesne:"))confirmDemesne(p,action.substring(8));else hub(p);}
+            case DEMESNE_CONFIRM -> {
+                if(action.equals("confirm")){var result=realm.selectDemesne(p.getUniqueId(),m.context);p.sendMessage((result.ok()?"§a":"§c")+result.message());if(result.ok()){plugin.saveNow();refresh(p);governance(p,m.context);}else demesne(p);}else demesne(p);
+            }
+            case FLAG -> flagBack(p,m.context);
             case TITLE -> {
                 if(action.startsWith("governance:"))governance(p,action.substring(11));
                 else if(action.startsWith("grant:"))targets(p,"grant "+action.substring(6),"governance:"+m.context.split("\\|",2)[1]);
@@ -478,6 +556,7 @@ public final class MedievalUI implements Listener {
             case COURT -> {if(action.startsWith("village:")){village(p,action.substring(8));return;}if(action.startsWith("treasury:")){treasury(p,action.substring(9));return;}if(action.startsWith("cabinet ")){cabinet(p,action.substring(8));return;}closeMenu(p);if(!action.equals("close")){p.performCommand("realm "+action);refresh(p);}}
             case VILLAGE -> {
                 if(action.startsWith("treasury:"))treasury(p,action.substring(9));
+                else if(action.equals("flag"))flagDesigner(p,m.context);
                 else if(action.equals("people"))people(p,m.context);
                 else if(action.equals("build"))buildMenu(p,m.context);
                 else if(action.equals("warehouse")){closeMenu(p);plugin.residents().warehouse(p,m.context);}

@@ -24,6 +24,8 @@ public final class Realm {
     private final Geography map;
     private final VillageEconomy villages;
     private final Map<String,String> owners=new HashMap<>();
+    private final Map<String,Heraldry> flags=new HashMap<>();
+    private final Map<UUID,String> primaryTitles=new HashMap<>(),demesnes=new HashMap<>();
     private final Map<UUID,Profile> players=new HashMap<>();
     private final Map<String,Castle> castles=new HashMap<>();
     private final Map<String,Integer> opinions=new HashMap<>();
@@ -44,6 +46,58 @@ public final class Realm {
     public static String actor(UUID id){return "player:"+id;}
     public String owner(String title){return owners.get(title);}
     public boolean isLord(UUID p,String title){return actor(p).equals(owner(title));}
+    public static final String ADVENTURER="adventurer";
+    public String primaryTitle(UUID id){
+        String selected=primaryTitles.get(id);
+        if(ADVENTURER.equals(selected)||selected!=null&&isLord(id,selected))return selected;
+        return holdings(id).stream().sorted(Comparator.comparingInt((String t)->map.title(t).rank().ordinal()).thenComparing(t->t)).findFirst().orElse(ADVENTURER);
+    }
+    public String primaryName(UUID id){
+        String t=primaryTitle(id);if(!ADVENTURER.equals(t))return map.title(t).rulerName();
+        Profile p=profile(id);if(p==null||p.origin().isBlank())return "无籍冒险者";
+        Title origin=map.title(p.origin());
+        return origin==null?p.name()+"冒险者":origin.name().replace("伯爵领","")+"冒险者";
+    }
+    public Result setPrimaryTitle(UUID id,String title){
+        Profile p=profile(id);if(p==null||p.origin().isBlank())return Result.no("请先选择出生地");
+        if(!ADVENTURER.equals(title)&&!isLord(id,title))return Result.no("只能选择自己实际持有的头衔");
+        primaryTitles.put(id,title);return Result.yes("主头衔已设置为 "+primaryName(id));
+    }
+    public String demesne(UUID id){
+        String county=demesnes.get(id);
+        return county!=null&&isLord(id,county)&&withinHeldSuperior(id,county)?county:"";
+    }
+    public boolean hasSuperiorTitle(UUID id){return holdings(id).stream().anyMatch(t->map.title(t).rank().ordinal()<=Rank.DUCHY.ordinal());}
+    private boolean withinHeldSuperior(UUID id,String county){
+        Title t=map.title(county);if(t==null||t.rank()!=Rank.COUNTY)return false;
+        for(String parent=t.parent();parent!=null;parent=map.title(parent).parent())if(isLord(id,parent)&&map.title(parent).rank().ordinal()<=Rank.DUCHY.ordinal())return true;
+        return false;
+    }
+    public boolean canSelectDemesne(UUID id,String county){
+        if(!withinHeldSuperior(id,county))return false;
+        String old=demesne(id);
+        return isLord(id,county)||(old.isEmpty()&&owner(county)!=null&&owner(county).startsWith("npc:"));
+    }
+    public Result selectDemesne(UUID id,String county){
+        Profile p=profile(id);if(p==null||p.origin().isEmpty()||!withinHeldSuperior(id,county))return Result.no("仅公爵及以上领主可选择自身法理领地内的伯爵领");
+        if(!canSelectDemesne(id,county))return Result.no("此地由其他真人持有，或你已有直辖领地。换领时只能选择自己已持有的伯爵领。");
+        if(!isLord(id,county))transfer(actor(id),county,id);
+        demesnes.put(id,county);return Result.yes("已指定 "+map.title(county).name()+" 为你的直辖领地");
+    }
+    private String flagKey(String id){
+        if(map.title(id)!=null)return id;
+        var s=villages.site(id);return s!=null&&s.primary()?s.county():id;
+    }
+    public Heraldry flag(String id){String key=flagKey(id);return flags.getOrDefault(key,Heraldry.defaultFor(key));}
+    public boolean canDesignFlag(UUID id,String target){
+        String key=flagKey(target);
+        if(map.title(key)!=null)return isLord(id,key);
+        var s=villages.site(key);return s!=null&&!s.primary()&&actor(id).equals(s.owner());
+    }
+    public Result designFlag(UUID id,String target,Heraldry design){
+        if(design==null||!canDesignFlag(id,target))return Result.no("只有领地现任所有者可修改旗帜");
+        flags.put(flagKey(target),design);return Result.yes("领地旗帜已保存");
+    }
     public Profile profile(UUID p){return players.get(p);}
     public Castle castle(String county){return castles.get(county);}
     public VillageEconomy villages(){return villages;}
@@ -129,7 +183,7 @@ public final class Realm {
         if(now<p.nextQuest())return Result.no("委托冷却中");
         players.put(id,new Profile(id,p.name(),p.origin(),p.coins()+40,p.prestige()+25,"",now+60_000));
         adjust(owner(county), actor(id), 5);
-        String parent=map.title(county).parent();if(parent!=null)adjust(owner(parent),actor(id),3);
+        int goodwill=3;for(String parent=map.title(county).parent();parent!=null;parent=map.title(parent).parent()){adjust(owner(parent),actor(id),Math.max(1,goodwill));goodwill--;}
         return Result.yes("委托完成：+40金币、+25声望、当地贵族好感提升。");
     }
     private void adjust(String from,String to,int delta){
@@ -159,6 +213,11 @@ public final class Realm {
     private void transfer(String superior,String title,UUID player) {
         String former=owner(title),next=actor(player);
         owners.put(title,next);
+        if(former!=null&&former.startsWith("player:")&&!former.equals(next)){
+            UUID oldPlayer=UUID.fromString(former.substring(7));
+            if(title.equals(primaryTitles.get(oldPlayer)))primaryTitles.remove(oldPlayer);
+            if(!demesnes.containsKey(oldPlayer)||demesne(oldPlayer).isEmpty())demesnes.remove(oldPlayer);
+        }
         // Ownership-specific access never leaks across a succession.
         Castle old=castles.get(title);
         if(old!=null)castles.put(title,new Castle(old.bounds(),Set.of()));
@@ -198,6 +257,9 @@ public final class Realm {
     public void save(Path path)throws IOException{
         Properties prop=new Properties();prop.setProperty("geography.version","3");
         owners.forEach((k,v)->prop.setProperty("owner."+k,v));
+        flags.forEach((k,v)->prop.setProperty("flag."+k,v.encode()));
+        primaryTitles.forEach((k,v)->prop.setProperty("primary."+k,v));
+        demesnes.forEach((k,v)->prop.setProperty("demesne."+k,v));
         for(Profile p:players.values()){
             String pre="player."+p.id()+".";
             prop.setProperty(pre+"name",p.name());prop.setProperty(pre+"origin",p.origin());
@@ -252,6 +314,17 @@ public final class Realm {
             }
         }
         r.villages.load(p,r.economies);
+        for(String key:p.stringPropertyNames()){
+            if(key.startsWith("flag.")){
+                String id=key.substring(5);if(map.title(id)!=null||r.villages.site(id)!=null)try{r.flags.put(id,Heraldry.decode(p.getProperty(key)));}catch(IllegalArgumentException e){throw new IOException("Invalid flag "+id,e);}
+            }else if(key.startsWith("primary.")){
+                UUID id=UUID.fromString(key.substring(8));String title=p.getProperty(key);
+                if(ADVENTURER.equals(title)||r.isLord(id,title))r.primaryTitles.put(id,title);
+            }else if(key.startsWith("demesne.")){
+                UUID id=UUID.fromString(key.substring(8));String county=p.getProperty(key);
+                if(r.isLord(id,county)&&r.withinHeldSuperior(id,county))r.demesnes.put(id,county);
+            }
+        }
         String laws=p.getProperty("guardLaw","");if(!laws.isEmpty())r.guardLaw.addAll(List.of(laws.split(",")));
         return r;
     }

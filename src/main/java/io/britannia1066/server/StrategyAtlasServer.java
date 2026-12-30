@@ -25,7 +25,7 @@ final class StrategyAtlasServer implements AutoCloseable {
         plugin=p;this.g=g;this.realm=realm;
         p.getServer().getMessenger().registerOutgoingPluginChannel(p,CHANNEL);
         p.getServer().getMessenger().registerIncomingPluginChannel(p,REQUEST,(channel,player,message)->{
-            if(message.length!=1||message[0]!=0)return;
+            if(message.length!=1||message[0]!=0||!p.gate().ready(player))return;
             long now=System.currentTimeMillis();
             if(now-requests.getOrDefault(player.getUniqueId(),0L)<1000)return;
             requests.put(player.getUniqueId(),now);sendClient(player,false);
@@ -62,12 +62,12 @@ final class StrategyAtlasServer implements AutoCloseable {
         boolean comma=false;
         for(var c:g.counties()){
             if(comma)b.append(',');comma=true;var t=g.title(c.id());var d=g.title(t.parent());var k=g.title(d.parent());var e=realm.economy(c.id());
-            b.append("{\"id\":").append(q(c.id())).append(",\"name\":").append(q(t.name())).append(",\"duchy\":").append(q(d.id())).append(",\"duchyName\":").append(q(d.name())).append(",\"kingdom\":").append(q(k.id())).append(",\"kingdomName\":").append(q(k.name())).append(",\"owner\":").append(q(realm.displayOwner(c.id()))).append(",\"x\":").append(c.x()).append(",\"z\":").append(c.z()).append(",\"pop\":").append(e.population()).append(",\"food\":").append(e.food()).append(",\"score\":").append(Atlas.economicScore(e)).append(",\"guards\":").append(realm.guardCount(c.id())).append(",\"gold\":").append(q(VillageEconomy.money(realm.villages().treasury(c.id()).balance()))).append('}');
+            b.append("{\"id\":").append(q(c.id())).append(",\"name\":").append(q(t.name())).append(",\"duchy\":").append(q(d.id())).append(",\"duchyName\":").append(q(d.name())).append(",\"kingdom\":").append(q(k.id())).append(",\"kingdomName\":").append(q(k.name())).append(",\"owner\":").append(q(realm.displayOwner(c.id()))).append(",\"x\":").append(c.x()).append(",\"z\":").append(c.z()).append(",\"pop\":").append(e.population()).append(",\"food\":").append(e.food()).append(",\"score\":").append(Atlas.economicScore(e)).append(",\"guards\":").append(realm.guardCount(c.id())).append(",\"gold\":").append(q(VillageEconomy.money(realm.villages().treasury(c.id()).balance()))).append(",\"flag\":").append(q(realm.flag(c.id()).encode())).append(",\"duchyFlag\":").append(q(realm.flag(d.id()).encode())).append(",\"kingdomFlag\":").append(q(realm.flag(k.id()).encode())).append('}');
         }
         b.append("],\"villages\":[");comma=false;
         for(var s:realm.villages().sites()){
             if(comma)b.append(',');comma=true;var v=realm.villages().village(s.id());
-            b.append("{\"id\":").append(q(s.id())).append(",\"county\":").append(q(s.county())).append(",\"name\":").append(q(s.name())).append(",\"x\":").append(s.x()).append(",\"z\":").append(s.z()).append(",\"pop\":").append(v.population()).append(",\"food\":").append(v.food()).append(",\"housing\":").append(v.capacity()).append(",\"evaluation\":").append(q(v.evaluation())).append(",\"primary\":").append(s.primary()).append(",\"owner\":").append(q(s.primary()?realm.displayOwner(s.county()):s.owner().equals("npc")?"NPC村长":realm.actorName(s.owner()))).append('}');
+            b.append("{\"id\":").append(q(s.id())).append(",\"county\":").append(q(s.county())).append(",\"name\":").append(q(s.name())).append(",\"x\":").append(s.x()).append(",\"z\":").append(s.z()).append(",\"pop\":").append(v.population()).append(",\"food\":").append(v.food()).append(",\"housing\":").append(v.capacity()).append(",\"evaluation\":").append(q(v.evaluation())).append(",\"primary\":").append(s.primary()).append(",\"owner\":").append(q(s.primary()?realm.displayOwner(s.county()):s.owner().equals("npc")?"NPC村长":realm.actorName(s.owner()))).append(",\"flag\":").append(q(realm.flag(s.id()).encode())).append('}');
         }
         b.append("],\"lakes\":[");comma=false;for(var l:Terrain.LAKES){if(comma)b.append(',');comma=true;b.append("{\"name\":").append(q(l.name())).append(",\"x\":").append(l.x()).append(",\"z\":").append(l.z()).append('}');}
         b.append("],\"players\":[");comma=false;for(Player p:Bukkit.getOnlinePlayers()){if(comma)b.append(',');comma=true;b.append("{\"name\":").append(q(p.getName())).append(",\"x\":").append(p.getLocation().getBlockX()).append(",\"z\":").append(p.getLocation().getBlockZ()).append('}');}
@@ -78,7 +78,7 @@ final class StrategyAtlasServer implements AutoCloseable {
         if(!p.getListeningPluginChannels().contains(CHANNEL))return false;
         try{
             snapshot();ByteArrayOutputStream bytes=new ByteArrayOutputStream();
-            bytes.write(open?1:0);
+            bytes.write(open?(realm.profile(p.getUniqueId())!=null&&realm.profile(p.getUniqueId()).origin().isEmpty()?2:1):0);
             try(GZIPOutputStream gzip=new GZIPOutputStream(bytes)){gzip.write(json);}
             byte[] packet=bytes.toByteArray();
             if(packet.length>32766){p.sendMessage("§e地图数据超出传输上限，请使用浏览器地图。");return false;}

@@ -175,6 +175,30 @@ public final class CoreTests {
         long balance=loaded.villages().treasury(c).balance();int wallet=loaded.profile(a).coins();
         check(loaded.withdraw(a,c,1).ok()&&loaded.profile(a).coins()==wallet+1&&loaded.villages().treasury(c).balance()==balance-100,"authorized withdrawal transfers money");
         check(!loaded.withdraw(a,c,Integer.MAX_VALUE).ok(),"withdrawal overdraft and overflow rejected");
+        // Flags must survive a save and sovereignty change, and only owners may edit them.
+        Heraldry custom=new Heraldry(2,9,3,6,8,0);check(Heraldry.decode(custom.encode()).equals(custom),"flag network codec");
+        boolean invalid=false;try{Heraldry.decode("2,9,99,6,8,0");}catch(IllegalArgumentException e){invalid=true;}check(invalid,"reject invalid flag index");
+        check(!r.designFlag(b,c,custom).ok(),"non-owner cannot set flag");
+        check(r.designFlag(a,c,custom).ok()&&r.flag(c).equals(custom),"owner can set flag");
+        check(r.primaryTitle(a).equals(c)&&r.primaryName(a).contains("伯爵"),"default highest held title");
+        check(!r.setPrimaryTitle(b,c).ok(),"cannot impersonate holder");
+        check(r.setPrimaryTitle(a,Realm.ADVENTURER).ok()&&r.primaryName(a).contains("冒险者"),"select adventurer display");
+        check(!r.selectDemesne(a,c).ok(),"count cannot choose direct holding");
+        Realm duke=new Realm(g);UUID lord=UUID.randomUUID(),vassal=UUID.randomUUID();
+        duke.register(lord,"Duke");duke.chooseOrigin(lord,c);duke.register(vassal,"Vassal");duke.chooseOrigin(vassal,c);
+        long clock=1_000_000;
+        for(int j=0;j<16;j++){check(duke.acceptQuest(lord,c,clock).ok(),"ducal progression task");check(duke.completeQuest(lord,c,clock).ok(),"ducal progression reward");clock+=60_001;}
+        check(duke.petition(lord,d).ok(),"earn duchy through ancestor goodwill");
+        check(duke.primaryTitle(lord).equals(d),"default duke primary");
+        check(!duke.selectDemesne(lord,"c_york").ok(),"outside legal superior domain rejected");
+        check(duke.selectDemesne(lord,c).ok()&&duke.isLord(lord,c)&&duke.demesne(lord).equals(c),"duke directly owns chosen county");
+        check(!duke.selectDemesne(lord,"c_kent").ok(),"no second free direct holding");
+        check(duke.setPrimaryTitle(lord,c).ok()&&duke.primaryTitle(lord).equals(c),"choose owned lower title");
+        check(duke.designFlag(lord,c,custom).ok(),"direct lord designs flag");
+        duke.save(temp);Realm saved=Realm.load(g,temp);check(saved.flag(c).equals(custom)&&saved.primaryTitle(lord).equals(c)&&saved.demesne(lord).equals(c),"flag/primary/demesne persistence");
+        check(saved.grant(lord,c,vassal).ok()&&saved.demesne(lord).isEmpty()&&saved.primaryTitle(lord).equals(d),"losing county clears direct and primary");
+        check(saved.flag(c).equals(custom)&&!saved.designFlag(lord,c,Heraldry.defaultFor(c)).ok(),"flag stays with land, old lord cannot edit");
+        check(!saved.selectDemesne(lord,c).ok(),"direct selection cannot evict another player");
         Files.deleteIfExists(temp);Files.deleteIfExists(temp.getParent());
         System.out.println("PASS: "+checks+" checks");
     }

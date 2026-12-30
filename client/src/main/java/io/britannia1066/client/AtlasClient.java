@@ -37,7 +37,7 @@ public final class AtlasClient implements ClientModInitializer {
         PayloadTypeRegistry.playC2S().register(REQUEST,Request.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(ATLAS,(packet,ctx)->{
             try{
-                byte[] a=packet.bytes();if(a[0]!=0&&a[0]!=1)return;
+                byte[] a=packet.bytes();if(a[0]!=0&&a[0]!=1&&a[0]!=2)return;
                 JsonObject state;
                 try(GZIPInputStream in=new GZIPInputStream(new ByteArrayInputStream(a,1,a.length-1))){
                     byte[] json=in.readNBytes(1_000_001);if(json.length>1_000_000)return;
@@ -46,8 +46,8 @@ public final class AtlasClient implements ClientModInitializer {
                 if(!state.has("counties")||!state.has("villages")||!state.has("span"))return;
                 ctx.client().execute(()->{
                     try{
-                        if(ctx.client().currentScreen instanceof AtlasScreen screen)screen.update(state);
-                        else if(a[0]==1)ctx.client().setScreen(new AtlasScreen(state));
+                        if(ctx.client().currentScreen instanceof AtlasScreen screen&&(a[0]==0||screen.isBirth()==(a[0]==2)))screen.update(state);
+                        else if(a[0]==1||a[0]==2)ctx.client().setScreen(new AtlasScreen(state,a[0]==2));
                     }catch(RuntimeException ex){if(ctx.client().player!=null)ctx.client().player.sendMessage(Text.literal("战略地图无法打开，请检查客户端与服务器版本是否一致。"),false);}
                 });
             }catch(IOException|RuntimeException ex){ctx.client().execute(()->{if(ctx.client().player!=null)ctx.client().player.sendMessage(Text.literal("战略地图数据无效。"),false);});}

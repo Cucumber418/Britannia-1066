@@ -41,7 +41,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     }
     @Override public void onEnable(){
         saveDefaultConfig();playWorld=getConfig().getString("world","britannia_organic");
-        if(!playWorld.equals("britannia_organic")){getLogger().severe("v0.7 requires a new geographic world directory; unpack the new playtest package.");getServer().getPluginManager().disablePlugin(this);getServer().shutdown();return;}
+        if(!playWorld.equals("britannia_organic")){getLogger().severe("v0.8 requires a new geographic world directory; unpack the new playtest package.");getServer().getPluginManager().disablePlugin(this);getServer().shutdown();return;}
         courtKey=new NamespacedKey(this,"court");guardKey=new NamespacedKey(this,"guard");guardOwnerKey=new NamespacedKey(this,"guard_owner");
         try{realm=Realm.load(map,statePath());}catch(Exception e){
             getLogger().severe("不能安全读取存档，拒绝启动玩法插件："+e.getMessage());
@@ -286,7 +286,10 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
                     Player target=Bukkit.getPlayerExact(a[3]);if(!a[3].equalsIgnoreCase("npc")&&target==null){tell(p,"目标不在线");break;}
                     result(p,realm.appoint(uuid,a[1],office,a[3].equalsIgnoreCase("npc")?null:target.getUniqueId()));
                 }
-                case "origin" -> {if(a.length<2)ui.birth(p);else chooseBirth(p,a[1]);}
+                case "origin" -> {if(a.length<2)ui.birth(p);else ui.remoteBirth(p,a[1]);}
+                case "primary" -> {if(a.length<2)ui.primary(p,0);else result(p,realm.setPrimaryTitle(uuid,a[1]));}
+                case "flag" -> {if(a.length<2){tell(p,"/realm flag <你持有的领地ID>");break;}ui.flagDesigner(p,a[1]);}
+                case "demesne" -> ui.demesne(p);
                 case "profile" -> {var profile=realm.profile(uuid);tell(p,"出身："+profile.origin()+" | 金币："+profile.coins()+" | 声望："+profile.prestige()+" | 任务："+profile.quest()+" | 头衔："+String.join(", ",realm.holdings(uuid)));}
                 case "petition" -> {
                     if(a.length<2||current==null||!nearCourt(p,current)){tell(p,"须在当地宫廷代表旁执行 /realm petition <头衔ID>");break;}
@@ -351,7 +354,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     }
     @Override public List<String> onTabComplete(CommandSender s,Command c,String alias,String[] a){
         List<String> candidates=List.of();
-        if(a.length==1)candidates=List.of("help","panel","where","map","atlas","list","origin","profile","quest","petition","grant","castle","guard","npc","economy","village","villages","found","claim","treasury","withdraw","cabinet","appoint");
+        if(a.length==1)candidates=List.of("help","panel","where","map","atlas","list","origin","profile","primary","flag","demesne","quest","petition","grant","castle","guard","npc","economy","village","villages","found","claim","treasury","withdraw","cabinet","appoint");
         else if(a.length==2)switch(a[0]){
             case "origin" -> candidates=map.counties().stream().map(County::id).toList();
             case "village" -> candidates=realm.villages().sites().stream().map(VillageEconomy.Site::id).toList();
