@@ -9,6 +9,8 @@ import org.bukkit.block.*;
 import org.bukkit.block.data.*;
 import org.bukkit.block.data.type.*;
 import org.bukkit.block.data.type.Bed;
+import org.bukkit.block.data.Ageable;
+import java.util.Comparator;
 import org.bukkit.block.Barrel;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
@@ -223,7 +225,7 @@ final class ResidentService implements Listener {
         for(int dx=-4;dx<=4;dx++)for(int dz=-5;dz<=5;dz++){
             Block ground=w.getBlockAt(x+dx,y,z+dz);
             if(!natural(ground.getType())){p.sendMessage("§c选址必须为平坦的原始地面，不覆盖现有建筑。");return;}
-            for(int yy=1;yy<=6;yy++)if(!w.getBlockAt(x+dx,y+yy,z+dz).isPassable()||w.getBlockAt(x+dx,y+yy,z+dz).getType()==Material.WATER){p.sendMessage("§c场地被占用，请清理后重试。");return;}
+            for(int yy=1;yy<=8;yy++)if(!w.getBlockAt(x+dx,y+yy,z+dz).isPassable()||w.getBlockAt(x+dx,y+yy,z+dz).getType()==Material.WATER){p.sendMessage("§c场地被占用，请清理后重试。");return;}
             if(!realm.canBuild(p.getUniqueId(),x+dx,z+dz)&&!p.hasPermission("britannia.admin")){p.sendMessage("§c选址处于无权限城堡区。");return;}
         }
         if(realm.villages().construction().enqueue(id,type,style,x,y,z)){plugin.saveNow();p.sendMessage("§a建造订单已提交："+type.label+"。请将材料放进村庄仓库。");}

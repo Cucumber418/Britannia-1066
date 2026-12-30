@@ -64,8 +64,21 @@ public final class Construction {
             if(s==Style.TIMBER){if(m.equals("OAK_LOG"))m="SPRUCE_LOG";else if(m.equals("OAK_PLANKS")||m.equals("HAY_BLOCK"))m="SPRUCE_PLANKS";}
             if(s==Style.STONE){if(m.equals("OAK_PLANKS")||m.equals("OAK_LOG"))m="STONE_BRICKS";else if(m.equals("HAY_BLOCK"))m="DEEPSLATE_TILES";}
             if(!m.equals(p.block())&&cost.equals(p.block()))cost=m;
-            result.add(new Placement(p.dx(),p.dy(),p.dz(),m,cost));
-        }STYLES.put(t.name()+s.name(),List.copyOf(result));
+            int roofY=p.dy();
+            if(p.block().equals("HAY_BLOCK")&&t!=Type.FARM){
+                if(s==Style.TIMBER)roofY=4+Math.max(0,4-Math.abs(p.dz()));
+                else if(s==Style.STONE)roofY=4+Math.max(0,4-Math.abs(p.dz()))/3;
+            }
+            result.add(new Placement(p.dx(),roofY,p.dz(),m,cost));
+        }
+        if(t!=Type.FARM){
+            String gable=s==Style.STONE?"STONE_BRICKS":s==Style.TIMBER?"SPRUCE_PLANKS":"OAK_PLANKS";
+            for(int x:new int[]{-3,3})for(int z=-4;z<=4;z++){
+                int top=4+Math.max(0,4-Math.abs(z))/(s==Style.TIMBER?1:s==Style.STONE?3:2);
+                for(int y=4;y<top;y++)result.add(new Placement(x,y,z,gable,gable));
+            }
+        }
+        STYLES.put(t.name()+s.name(),List.copyOf(result));
     }}
     public static List<Placement> blueprint(Type t,Style s){return STYLES.get(t.name()+s.name());}
     public static Map<String,Integer> cost(Type t){return cost(t,Style.THATCH);}
