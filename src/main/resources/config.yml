@@ -1,2 +1,6 @@
 # Must match level-name in server.properties.
 world: britannia
+
+# Read-only high-resolution browser atlas, local computer only.
+strategy-atlas: true
+atlas-port: 25566

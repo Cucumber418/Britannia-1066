@@ -32,7 +32,7 @@ public final class MedievalUI implements Listener {
     private static class State{
         Atlas.Mode mode=Atlas.Mode.TERRAIN;int zoom=0,cx=Atlas.CENTER_X,cz=Atlas.CENTER_Z;String lastFrame="";
     }
-    private enum Kind{BIRTH,CONFIRM,MAP,COURT,VILLAGE,TREASURY}
+    private enum Kind{BIRTH,CONFIRM,MAP,COURT,VILLAGE,TREASURY,PEOPLE,PERSON,BUILD,STYLE}
     private static final class Menu implements InventoryHolder{
         final Kind kind;final String context;final UUID player;final Map<Integer,String> actions=new HashMap<>();Inventory inventory;
         Menu(Kind kind,String context,UUID player){this.kind=kind;this.context=context;this.player=player;}
@@ -186,19 +186,57 @@ public final class MedievalUI implements Listener {
         button(m,26,Material.SUNFLOWER,"§6全境","reset");button(m,35,Material.ENDER_EYE,"§e当前位置","here");
         button(m,43,Material.FILLED_MAP,"§6查看手持高清地图","detail","§7关闭面板并选中第9格；仍可正常切换物品");
         button(m,44,Material.OAK_SIGN,newborn(p)?"§a选择出身":"§e附近聚落",newborn(p)?"birth":"village");
-        button(m,52,Material.PAPER,"§7地图图例",null,"§7地形：绿→山地白","§7经济：棕→绿 | 军事：灰→红","§7政治：按县、公国、王国缩放");
+        button(m,52,Material.SPYGLASS,"§6打开高清战略地图","strategy","§7浏览器中缩放、拖动、查看领地与村庄");
         button(m,53,Material.BARRIER,"§c关闭","close");p.openInventory(m.inventory);
     }
     void village(Player p,String id){
         var v=realm.villages().village(id);if(v==null)return;
-        Menu m=menu(p,Kind.VILLAGE,id,54,"§6§l"+VillageEconomy.name(geography,id)+" · 公告栏");
-        button(m,4,Material.OAK_SIGN,"§e"+VillageEconomy.name(geography,id),null,"§7"+geography.title(id).name()+" · "+realm.displayOwner(id),"§f模拟第 "+v.days()+" 日");
-        button(m,19,Material.PLAYER_HEAD,"§e人口 "+v.population(),null,"§7住房容量 "+v.capacity(),"§7虚拟人口；最多6名实体村民代表");
+        var site=realm.villages().site(id);
+        Menu m=menu(p,Kind.VILLAGE,id,54,"§6§l"+realm.villages().name(id)+" · 公告栏");
+        button(m,4,Material.OAK_SIGN,"§e"+realm.villages().name(id),null,"§7"+geography.title(site.county()).name()+" · "+(site.primary()?realm.displayOwner(site.county()):site.owner().equals("npc")?"NPC村长":realm.actorName(site.owner())),"§f模拟第 "+v.days()+" 日");
+        button(m,19,Material.PLAYER_HEAD,"§e人口 "+v.population(),null,"§7住房容量 "+v.capacity(),"§7虚拟人口；最多16名具名实体村民");
         button(m,21,Material.WHITE_BED,"§e合格住房 "+v.houses(),null,"§7床位 "+v.beds()+" 张；每床容纳2人","§7需要床、实心地板、屋顶、封闭墙与门");
         button(m,23,Material.WHEAT,"§e粮食储备 "+v.food(),null,"§7种植格 "+v.plots(),"§7上日生产 "+v.production()+" / 每日消耗 "+v.consumption());
         button(m,25,Material.WRITABLE_BOOK,"§e村庄评价 "+v.evaluation(),null,"§7综合评分 "+v.satisfaction()+"/100","§7住房40% · 粮食储备35% · 生产25%","§7有空床且粮食生产与储备充足，人口增长");
-        button(m,31,Material.GOLD_INGOT,"§e累计村庄税 "+VillageEconomy.money(v.revenueCents()),"treasury:"+id,"§7成熟作物收获 "+v.harvests()+" 次 · 交易 "+v.trades()+" 次","§7村庄生产及活动价值的10%进入封建税收链");
+        button(m,31,Material.GOLD_INGOT,"§e累计村庄税 "+VillageEconomy.money(v.revenueCents()),"treasury:"+site.county(),"§7成熟作物收获 "+v.harvests()+" 次 · 交易 "+v.trades()+" 次","§7村庄生产及活动价值的10%进入封建税收链");
+        button(m,38,Material.PLAYER_HEAD,"§e村民名册与职业","people","§7查看每位村民的适性、体力和职责");
+        button(m,40,Material.OAK_PLANKS,"§e建筑队列","build","§7施工订单、建筑风格和材料");
+        button(m,42,Material.BARREL,"§e公共建造仓库","warehouse","§7坐标 "+(site.x()+4)+", "+(site.z()-4),"§7将材料放入仓库");
+        if(!site.primary()&&site.owner().equals("npc"))button(m,46,Material.GOLD_NUGGET,"§e接管NPC村庄","claim","§7需现场100金币和50声望","§7冒险者最多拥有2村");
         button(m,49,Material.BARRIER,"§c关闭","close");p.openInventory(m.inventory);
+    }
+    private static Material jobIcon(Residents.Job j){return switch(j){case FARMER->Material.WHEAT;case WOODCUTTER->Material.IRON_AXE;case MINER->Material.IRON_PICKAXE;case SMITH->Material.ANVIL;case TRADER->Material.EMERALD;case BUILDER->Material.OAK_PLANKS;case GUARD->Material.SHIELD;case LABORER->Material.STICK;};}
+    private void people(Player p,String id){
+        var v=realm.villages().village(id);if(v==null)return;Menu m=menu(p,Kind.PEOPLE,id,54,"§6§l"+realm.villages().name(id)+" · 村民");
+        for(var person:realm.villages().residents().people(id,v.population())){
+            int slot=person.slot();button(m,10+(slot/7)*9+slot%7,jobIcon(person.job()),"§e"+person.name()+" · "+person.job().label,"person:"+slot,"§7体力 "+person.stamina()+"/100","§7本职适性 "+person.aptitude(person.job())+"/100","§7"+realm.villages().residents().duty(person));
+        }
+        button(m,49,Material.BARRIER,"§e返回公告栏","back");p.openInventory(m.inventory);
+    }
+    void person(Player p,String id,int slot){
+        var village=realm.villages().village(id);if(village==null)return;var person=realm.villages().residents().person(id,slot,village.population());if(person==null)return;
+        Menu m=menu(p,Kind.PERSON,id+"|"+slot,54,"§6§l"+person.name()+" · "+person.job().label);
+        button(m,4,Material.PLAYER_HEAD,"§e"+person.name(),null,"§7体力 "+person.stamina()+"/100","§7当前："+realm.villages().residents().duty(person),"§7最适合："+person.best().label);
+        for(Residents.Job j:Residents.Job.values()){int i=j.ordinal();button(m,19+i,jobIcon(j),"§e"+j.label+" · "+person.aptitude(j)+(person.job()==j?" §a✔":""),plugin.residents().manager(p,id)?"job:"+j.name():null,"§7职业适性 "+person.aptitude(j)+"/100",plugin.residents().manager(p,id)?"§a点击指派":"§7需村庄管理权限");}
+        button(m,40,Material.EMERALD,"§e交易","trade","§7须在村民旁边");
+        button(m,49,Material.BARRIER,"§e返回村民名册","back");p.openInventory(m.inventory);
+    }
+    private void buildMenu(Player p,String id){
+        Menu m=menu(p,Kind.BUILD,id,54,"§6§l"+realm.villages().name(id)+" · 建造队列");
+        int i=0;for(var o:realm.villages().construction().orders(id).stream().filter(x->!x.complete()).limit(5).toList()){
+            button(m,i++,Material.WRITABLE_BOOK,"§e#"+o.id()+" "+o.type().label+" · "+o.style().label,plugin.residents().manager(p,id)?"cancel:"+o.id():null,"§7"+o.progress()+"/"+o.total(),"§7"+o.status(),"§7点击取消剩余施工");
+        }
+        Material[] icons={Material.WHITE_BED,Material.HAY_BLOCK,Material.CRAFTING_TABLE,Material.FURNACE,Material.SHIELD,Material.BARREL,Material.EMERALD,Material.WHEAT};
+        for(Construction.Type type:Construction.Type.values()){int n=type.ordinal();button(m,19+n,icons[n],"§e"+type.label,plugin.residents().manager(p,id)?"type:"+type.name():null,"§7选择风格并提交订单","§7在你站立处建造，须提前选择平坦空地");}
+        int complete=(int)realm.villages().construction().orders(id).stream().filter(Construction.Order::complete).count();
+        button(m,40,Material.BARREL,"§e仓库与材料","warehouse","§7已完工建筑 "+complete+" 栋");button(m,49,Material.BARRIER,"§e返回公告栏","back");p.openInventory(m.inventory);
+    }
+    private void style(Player p,String id,Construction.Type type){
+        Menu m=menu(p,Kind.STYLE,id+"|"+type.name(),54,"§6§l建造 "+type.label+" · 选择风格");
+        for(Construction.Style style:Construction.Style.values()){
+            List<String> lore=new ArrayList<>();lore.add("§7仓库所需材料（整栋）");Construction.cost(type,style).forEach((k,n)->lore.add("§f"+k+" × "+n));lore.add("§a点击提交；以当前位置为建筑中心");
+            button(m,20+style.ordinal()*2,new Material[]{Material.HAY_BLOCK,Material.SPRUCE_PLANKS,Material.STONE_BRICKS}[style.ordinal()],"§e"+style.label,"style:"+style.name(),lore.toArray(String[]::new));
+        }button(m,49,Material.BARRIER,"§e返回建造队列","back");p.openInventory(m.inventory);
     }
     void treasury(Player p,String id){
         Title title=geography.title(id);if(title==null)return;var t=realm.villages().treasury(id);
@@ -236,7 +274,8 @@ public final class MedievalUI implements Listener {
                 if(action.equals("birth")){birth(p);return;}
                 if(action.equals("close")){p.closeInventory();return;}
                 if(action.equals("detail")){p.closeInventory();p.getInventory().setHeldItemSlot(ATLAS_SLOT);return;}
-                if(action.equals("village")){County c=geography.countyAt(p.getLocation().getBlockX(),p.getLocation().getBlockZ());if(c!=null)village(p,c.id());return;}
+                if(action.equals("strategy")){p.closeInventory();if(plugin.strategy()!=null)plugin.strategy().offer(p);return;}
+                if(action.equals("village")){var c=realm.villages().at(p.getLocation().getBlockX(),p.getLocation().getBlockZ());if(c!=null)village(p,c.id());return;}
                 State s=state(p);
                 if(action.equals("reset")){s.cx=Atlas.CENTER_X;s.cz=Atlas.CENTER_Z;s.zoom=0;}
                 else if(action.equals("here")){s.cx=p.getLocation().getBlockX();s.cz=p.getLocation().getBlockZ();s.zoom=Math.max(1,s.zoom);}
@@ -247,7 +286,22 @@ public final class MedievalUI implements Listener {
                 s.lastFrame="";mapMenu(p);
             }
             case COURT -> {if(action.startsWith("village:")){village(p,action.substring(8));return;}if(action.startsWith("treasury:")){treasury(p,action.substring(9));return;}p.closeInventory();if(!action.equals("close")){p.performCommand("realm "+action);refresh(p);}}
-            case VILLAGE -> {if(action.startsWith("treasury:"))treasury(p,action.substring(9));else p.closeInventory();}
+            case VILLAGE -> {
+                if(action.startsWith("treasury:"))treasury(p,action.substring(9));
+                else if(action.equals("people"))people(p,m.context);
+                else if(action.equals("build"))buildMenu(p,m.context);
+                else if(action.equals("warehouse")){p.closeInventory();plugin.residents().warehouse(p,m.context);}
+                else if(action.equals("claim")){p.closeInventory();p.performCommand("realm claim");}
+                else p.closeInventory();
+            }
+            case PEOPLE -> {if(action.startsWith("person:"))person(p,m.context,Integer.parseInt(action.substring(7)));else village(p,m.context);}
+            case PERSON -> {String[] c=m.context.split("\\|");int slot=Integer.parseInt(c[1]);
+                if(action.startsWith("job:")){plugin.residents().assign(p,c[0],slot,Residents.Job.valueOf(action.substring(4)));person(p,c[0],slot);}
+                else if(action.equals("trade")){p.closeInventory();plugin.residents().trade(p,c[0],slot);}else people(p,c[0]);}
+            case BUILD -> {if(action.startsWith("type:"))style(p,m.context,Construction.Type.valueOf(action.substring(5)));
+                else if(action.startsWith("cancel:")){if(plugin.residents().manager(p,m.context))realm.villages().construction().cancel(m.context,Integer.parseInt(action.substring(7)));plugin.saveNow();buildMenu(p,m.context);}
+                else if(action.equals("warehouse")){p.closeInventory();plugin.residents().warehouse(p,m.context);}else village(p,m.context);}
+            case STYLE -> {String[] c=m.context.split("\\|");if(action.startsWith("style:"))plugin.residents().queue(p,c[0],Construction.Type.valueOf(c[1]),Construction.Style.valueOf(action.substring(6)));buildMenu(p,c[0]);}
             case TREASURY -> {if(action.startsWith("treasury:"))treasury(p,action.substring(9));
                 else if(action.startsWith("withdraw:")){p.performCommand("realm withdraw "+m.context+" "+action.substring(9));refresh(p);treasury(p,m.context);}
                 else p.closeInventory();}

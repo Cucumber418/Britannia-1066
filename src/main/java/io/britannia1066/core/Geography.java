@@ -12,6 +12,13 @@ public final class Geography {
         public int x() { return mapX * SCALE; }
         public int z() { return mapZ * SCALE; }
     }
+    public record Settlement(String id,String county,String name,int x,int z,boolean primary){}
+    private final List<Settlement> settlements=new ArrayList<>();
+    private final Map<Long,List<Settlement>> nearbySettlements=new HashMap<>();
+    public List<Settlement> settlements(){return Collections.unmodifiableList(settlements);}
+    private static long cell(int x,int z){return ((long)Math.floorDiv(x,128)<<32)^(Math.floorDiv(z,128)&0xffffffffL);}
+    private void addSettlement(Settlement s){settlements.add(s);for(int x=s.x()-34;x<=s.x()+34+128;x+=128)for(int z=s.z()-34;z<=s.z()+34+128;z+=128)nearbySettlements.computeIfAbsent(cell(x,z),k->new ArrayList<>()).add(s);}
+    public Settlement settlementAt(int x,int z){for(Settlement s:nearbySettlements.getOrDefault(cell(x,z),List.of()))if(Math.abs(x-s.x())<=34&&Math.abs(z-s.z())<=34)return s;return null;}
     public record Rect(int x1, int z1, int x2, int z2) {
         public Rect {
             if (x1 > x2 || z1 > z2) throw new IllegalArgumentException("Invalid rectangle");
@@ -90,6 +97,20 @@ public final class Geography {
         county("c_kerry","凯里","d_munster","ireland",-402,74);
         for (County c : counties) {
             if (!c.land.equals(landAt(c.x(),c.z()))) throw new IllegalStateException("County seed is offshore: "+c.id);
+            addSettlement(new Settlement(c.id(),c.id(),title(c.id()).name().replace("伯爵领","")+"聚落",c.x(),c.z(),true));
+        }
+        for(County c:counties){
+            for(int n=0;n<2;n++){
+                for(int attempt=0;attempt<40;attempt++){
+                    long hash=Terrain.hash(c.x(),n*100+attempt,c.z());double angle=Math.floorMod(hash,360)*Math.PI/180;
+                    int distance=240+Math.floorMod(hash>>>12,450),x=c.x()+(int)(Math.cos(angle)*distance),z=c.z()+(int)(Math.sin(angle)*distance);
+                    County candidate=countyAt(x,z);
+                    if(candidate==null||!candidate.id().equals(c.id())||Terrain.lake(this,x,z)!=null||landAt(x-36,z)==null||landAt(x+36,z)==null||landAt(x,z-36)==null||landAt(x,z+36)==null)continue;
+                    if(settlements.stream().anyMatch(t->Math.abs(t.x()-x)<150&&Math.abs(t.z()-z)<150))continue;
+                    String base=title(c.id()).name().replace("伯爵领","");
+                    addSettlement(new Settlement("v_"+c.id().substring(2)+"_"+(n+1),c.id(),base+(n==0?"绿野村":"河谷村"),x,z,false));break;
+                }
+            }
         }
     }
     private static List<Point> points(int... a) {
@@ -117,7 +138,9 @@ public final class Geography {
         return inside;
     }
     public String landAt(int x,int z) {
-        for(var e:land.entrySet())if(contains(e.getValue(),(double)x/SCALE,(double)z/SCALE))return e.getKey();
+        double sx=x+Terrain.noise(x/105.0,z/105.0)*32+Terrain.noise(x/29.0,z/29.0)*8;
+        double sz=z+Terrain.noise((x+701)/105.0,(z-193)/105.0)*32+Terrain.noise(x/27.0,z/31.0)*8;
+        for(var e:land.entrySet())if(contains(e.getValue(),sx/SCALE,sz/SCALE))return e.getKey();
         return null;
     }
     public County countyAt(int x,int z) {

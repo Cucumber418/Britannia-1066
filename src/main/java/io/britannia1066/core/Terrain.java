@@ -1,7 +1,7 @@
 package io.britannia1066.core;
 
 import static java.lang.Math.*;
-import io.britannia1066.core.Geography.County;
+import io.britannia1066.core.Geography.Settlement;
 
 /** Deterministic geography-informed relief, caves and clustered mineral deposits. */
 public final class Terrain {
@@ -22,7 +22,10 @@ public final class Terrain {
     public static int rawHeight(Geography map,int x,int z){
         String land=map.landAt(x,z);
         double detail=noise(x/55.0,z/55.0)*3+noise(x/18.0,z/18.0)*1.5;
-        if(land==null)return (int)round(43+noise(x/200.0,z/200.0)*8+detail);
+        if(land==null){
+            boolean near=map.landAt(x-36,z)!=null||map.landAt(x+36,z)!=null||map.landAt(x,z-36)!=null||map.landAt(x,z+36)!=null;
+            return near?(int)round(58+noise(x/40.0,z/40.0)*3):(int)round(43+noise(x/200.0,z/200.0)*8+detail);
+        }
         double mx=x/12.0,mz=z/12.0;
         // Separate geography transforms preserve the prototype's title/seat coordinates.
         double lat=52.5-mz*.012,lon=-3.3+mx*.024;
@@ -51,14 +54,40 @@ public final class Terrain {
         }
         return (int)round(max(64,min(289,64+coast*max(2,(meters+rugged)*.205)+detail+4*noise(x/100.0,z/100.0))));
     }
-    public static County settlement(Geography map,int x,int z){
-        for(County c:map.counties())if(abs(c.x()-x)<=34&&abs(c.z()-z)<=34)return c;return null;
-    }
+    public static Settlement settlement(Geography map,int x,int z){return map.settlementAt(x,z);}
     public static int height(Geography map,int x,int z){
-        int h=rawHeight(map,x,z);County c=settlement(map,x,z);
+        int h=rawHeight(map,x,z);Settlement c=settlement(map,x,z);
+        if(c==null&&map.landAt(x,z)!=null)h=lakeHeight(x,z,h);
         if(c==null||h<63)return h;
         int d=max(abs(x-c.x()),abs(z-c.z()));double blend=1-smooth(max(0,min(1,(d-25)/9.0)));
         return (int)round(h*(1-blend)+rawHeight(map,c.x(),c.z())*blend);
+    }
+    public record Lake(String name,int x,int z,int rx,int rz,double rotation,int surface,int depth){}
+    public static final java.util.List<Lake> LAKES=java.util.List.of(
+        new Lake("尼斯湖",-60*12,-388*12,95,290,-.50,83,17),
+        new Lake("洛蒙德湖",-77*12,-321*12,110,165,-.35,76,12),
+        new Lake("温德米尔湖",-48*12,-163*12,65,155,.30,85,11),
+        new Lake("内湖",-310*12,-135*12,170,165,.15,72,10),
+        new Lake("厄恩湖",-368*12,-111*12,115,190,-.65,72,8),
+        new Lake("科里布湖",-410*12,-6*12,90,190,.40,70,8)
+    );
+    private static double lakeDistance(Lake l,int x,int z){
+        double dx=x-l.x(),dz=z-l.z(),a=cos(l.rotation()),b=sin(l.rotation());
+        double d=hypot((dx*a-dz*b)/l.rx(),(dx*b+dz*a)/l.rz());
+        return d+noise(x/45.0,z/45.0)*.12+noise(x/15.0,z/15.0)*.035;
+    }
+    public static Lake lake(Geography g,int x,int z){
+        if(g.landAt(x,z)==null||settlement(g,x,z)!=null)return null;
+        for(Lake l:LAKES)if(abs(x-l.x())<l.rx()+l.rz()&&abs(z-l.z())<l.rx()+l.rz()&&lakeDistance(l,x,z)<1)return l;
+        return null;
+    }
+    private static int lakeHeight(int x,int z,int base){
+        for(Lake l:LAKES){
+            if(abs(x-l.x())>l.rx()+l.rz()+150||abs(z-l.z())>l.rx()+l.rz()+150)continue;
+            double d=lakeDistance(l,x,z);
+            if(d<1)return l.surface()-(int)round(2+(1-d)*l.depth());
+            if(d<1.75){double t=smooth((d-1)/.75);return (int)round((l.surface()+2)*(1-t)+base*t);}
+        }return base;
     }
     /** Continuous intersecting sinuous tunnels, plus wider caverns. */
     public static boolean cave(int x,int y,int z,int surface,boolean town){

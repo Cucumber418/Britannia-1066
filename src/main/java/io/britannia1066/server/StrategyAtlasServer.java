@@ -1,0 +1,70 @@
+package io.britannia1066.server;
+
+import com.sun.net.httpserver.*;
+import io.britannia1066.core.*;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
+
+/** Read-only, loopback-only atlas. HTTP never reads mutable world state directly. */
+final class StrategyAtlasServer implements AutoCloseable {
+    private final BritanniaPlugin plugin;private final Geography g;private final Realm realm;
+    private HttpServer server;private ExecutorService executor;private volatile byte[] json="{}".getBytes(StandardCharsets.UTF_8);
+    private String url;
+    StrategyAtlasServer(BritanniaPlugin p,Geography g,Realm realm){
+        plugin=p;this.g=g;this.realm=realm;
+        if(!p.getConfig().getBoolean("strategy-atlas",true))return;
+        try{
+            int port=p.getConfig().getInt("atlas-port",25566);
+            Map<String,byte[]> files=new HashMap<>();
+            for(String path:List.of("index.html","terrain.png","counties.png"))try(InputStream in=p.getResource("atlas/"+path)){if(in==null)throw new IOException("Atlas asset "+path+" missing");files.put("/"+path,in.readAllBytes());}
+            server=HttpServer.create(new InetSocketAddress("127.0.0.1",port),8);
+            executor=Executors.newFixedThreadPool(2,r->{Thread t=new Thread(r,"Britannia-atlas");t.setDaemon(true);return t;});server.setExecutor(executor);
+            server.createContext("/",exchange->{
+                try{
+                    if(!exchange.getRequestMethod().equals("GET")){exchange.sendResponseHeaders(405,-1);return;}
+                    String path=exchange.getRequestURI().getPath();if(path.equals("/"))path="/index.html";
+                    byte[] content=path.equals("/state.json")?json:files.get(path);
+                    if(content==null){exchange.sendResponseHeaders(404,-1);return;}
+                    exchange.getResponseHeaders().set("Content-Type",path.endsWith(".png")?"image/png":path.endsWith(".json")?"application/json; charset=utf-8":"text/html; charset=utf-8");
+                    exchange.getResponseHeaders().set("Cache-Control",path.endsWith(".png")?"public, max-age=3600":"no-store");
+                    exchange.getResponseHeaders().set("X-Content-Type-Options","nosniff");
+                    exchange.getResponseHeaders().set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'");
+                    exchange.sendResponseHeaders(200,content.length);try(OutputStream out=exchange.getResponseBody()){out.write(content);}
+                }finally{exchange.close();}
+            });
+            snapshot();server.start();url="http://127.0.0.1:"+server.getAddress().getPort()+"/";
+            Bukkit.getScheduler().runTaskTimer(p,this::snapshot,20,100);
+            p.getLogger().info("Local strategic atlas: "+url);
+        }catch(Exception e){p.getLogger().warning("Local atlas unavailable: "+e.getMessage());close();}
+    }
+    private static String q(String s){if(s==null)return "null";StringBuilder b=new StringBuilder("\"");for(char c:s.toCharArray())switch(c){case '\\'->b.append("\\\\");case '"'->b.append("\\\"");case '\n'->b.append("\\n");case '\r'->b.append("\\r");case '\t'->b.append("\\t");default->{if(c<32)b.append(String.format("\\u%04x",(int)c));else b.append(c);}}return b.append('"').toString();}
+    private void snapshot(){
+        StringBuilder b=new StringBuilder("{\"x0\":"+AtlasExport.X0+",\"z0\":"+AtlasExport.Z0+",\"span\":"+AtlasExport.SPAN+",\"counties\":[");
+        boolean comma=false;
+        for(var c:g.counties()){
+            if(comma)b.append(',');comma=true;var t=g.title(c.id());var d=g.title(t.parent());var k=g.title(d.parent());var e=realm.economy(c.id());
+            b.append("{\"id\":").append(q(c.id())).append(",\"name\":").append(q(t.name())).append(",\"duchy\":").append(q(d.id())).append(",\"duchyName\":").append(q(d.name())).append(",\"kingdom\":").append(q(k.id())).append(",\"kingdomName\":").append(q(k.name())).append(",\"owner\":").append(q(realm.displayOwner(c.id()))).append(",\"x\":").append(c.x()).append(",\"z\":").append(c.z()).append(",\"pop\":").append(e.population()).append(",\"food\":").append(e.food()).append(",\"score\":").append(Atlas.economicScore(e)).append(",\"guards\":").append(realm.guardCount(c.id())).append(",\"gold\":").append(q(VillageEconomy.money(realm.villages().treasury(c.id()).balance()))).append('}');
+        }
+        b.append("],\"villages\":[");comma=false;
+        for(var s:realm.villages().sites()){
+            if(comma)b.append(',');comma=true;var v=realm.villages().village(s.id());
+            b.append("{\"id\":").append(q(s.id())).append(",\"county\":").append(q(s.county())).append(",\"name\":").append(q(s.name())).append(",\"x\":").append(s.x()).append(",\"z\":").append(s.z()).append(",\"pop\":").append(v.population()).append(",\"food\":").append(v.food()).append(",\"housing\":").append(v.capacity()).append(",\"evaluation\":").append(q(v.evaluation())).append(",\"primary\":").append(s.primary()).append(",\"owner\":").append(q(s.primary()?realm.displayOwner(s.county()):s.owner().equals("npc")?"NPC村长":realm.actorName(s.owner()))).append('}');
+        }
+        b.append("],\"lakes\":[");comma=false;for(var l:Terrain.LAKES){if(comma)b.append(',');comma=true;b.append("{\"name\":").append(q(l.name())).append(",\"x\":").append(l.x()).append(",\"z\":").append(l.z()).append('}');}
+        b.append("],\"players\":[");comma=false;for(Player p:Bukkit.getOnlinePlayers()){if(comma)b.append(',');comma=true;b.append("{\"name\":").append(q(p.getName())).append(",\"x\":").append(p.getLocation().getBlockX()).append(",\"z\":").append(p.getLocation().getBlockZ()).append('}');}
+        b.append("]}");json=b.toString().getBytes(StandardCharsets.UTF_8);
+    }
+    void offer(Player p){if(url==null){p.sendMessage("§c高清战略地图未启动，请查看服务器日志。");return;}
+        p.sendMessage(Component.text("点击打开高清战略地图："+url,NamedTextColor.GOLD).clickEvent(ClickEvent.openUrl(url)));
+        p.sendMessage("§7这是本机浏览器中的只读地图；不会移动角色。");
+    }
+    @Override public void close(){if(server!=null){server.stop(0);server=null;}if(executor!=null){executor.shutdownNow();executor=null;}url=null;}
+}

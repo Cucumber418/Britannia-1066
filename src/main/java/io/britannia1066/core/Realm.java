@@ -36,6 +36,8 @@ public final class Realm {
         for(County c:map.counties()){
             var v=villages.village(c.id());
             economies.put(c.id(),new Economy(v.population(),v.food(),30,10,0,0));
+            Rect keep=new Rect(c.x()-24,c.z()-26,c.x()-8,c.z()-7);
+            if(map.containsCounty(c.id(),keep))castles.put(c.id(),new Castle(keep,Set.of()));
         }
     }
     public Geography geography(){return map;}
@@ -45,10 +47,20 @@ public final class Realm {
     public Profile profile(UUID p){return players.get(p);}
     public Castle castle(String county){return castles.get(county);}
     public VillageEconomy villages(){return villages;}
-    public Economy economy(String county){Economy e=economies.get(county);var v=villages.village(county);var t=villages.treasury(county);
-        return e==null||v==null?null:new Economy(v.population(),v.food(),e.timber(),e.ore(),(int)Math.min(Integer.MAX_VALUE,t.balance()/100),v.days());}
+    public Economy economy(String county){Economy e=economies.get(county);var t=villages.treasury(county);if(e==null||t==null)return null;
+        int people=0,food=0,days=0;for(var site:villages.countySites(county)){var v=villages.village(site.id());people+=v.population();food+=v.food();days=Math.max(days,v.days());}
+        return new Economy(people,food,e.timber(),e.ore(),(int)Math.min(Integer.MAX_VALUE,t.balance()/100),days);}
     public void advanceDay(){villages.advanceDay();economies.replaceAll((id,e)->{var v=villages.village(id);
-        return new Economy(v.population(),v.food(),Math.min(100000,e.timber()+Math.max(0,v.population()/5)),Math.min(100000,e.ore()+Math.max(0,v.population()/8)),0,v.days());});}
+        int timber=0,ore=0;for(var site:villages.countySites(id)){var out=villages.workforce(site.id());timber+=out.timber();ore+=out.ore();}
+        return new Economy(v.population(),v.food(),Math.min(100000,e.timber()+timber),Math.min(100000,e.ore()+ore),0,v.days());});}
+    public boolean villageManager(UUID player,String id){var s=villages.site(id);return s!=null&&(isLord(player,s.county())||actor(player).equals(s.owner())||actor(player).equals(office(s.county(),Office.STEWARDSHIP)));}
+    public boolean canOwnVillage(UUID id){Profile p=profile(id);return p!=null&&!p.origin().isEmpty()&&(!holdings(id).isEmpty()||villages.owned(id)<2);}
+    public Result claimVillage(UUID id,String village){
+        Profile p=profile(id);if(!canOwnVillage(id))return Result.no("冒险者最多拥有2个村庄");
+        if(p.coins()<100||p.prestige()<50)return Result.no("接管需要100金币、至少50声望");
+        if(!villages.claim(id,village))return Result.no("只能接管NPC管理的乡村，不能夺取县城或真人村庄");
+        players.put(id,new Profile(id,p.name(),p.origin(),p.coins()-100,p.prestige(),p.quest(),p.nextQuest()));return Result.yes("已接管 "+villages.name(village));
+    }
     public Result withdraw(UUID player,String title,int amount){
         Profile p=profile(player);
         if(p==null||!isLord(player,title))return Result.no("仅该头衔的现任领主可支取金库");

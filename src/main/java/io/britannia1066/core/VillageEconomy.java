@@ -6,6 +6,10 @@ import static io.britannia1066.core.Geography.*;
 /** A village is a single simulated settlement at each county seat. Monetary accounts use hundredths of a coin. */
 public final class VillageEconomy {
     public static final int RADIUS=48, VILLAGE_TAX=10, COUNTY_TRIBUTE=20, DUCHY_TRIBUTE=15;
+    public record Site(String id,String county,String name,int x,int z,String owner,boolean primary,boolean generated){
+        String encode(){return county+","+name+","+x+","+z+","+owner+","+primary+","+generated;}
+        static Site decode(String id,String value){String[] p=value.split(",",7);return new Site(id,p[0],p[1],Integer.parseInt(p[2]),Integer.parseInt(p[3]),p[4],Boolean.parseBoolean(p[5]),Boolean.parseBoolean(p[6]));}
+    }
     public record Village(int population,int houses,int beds,int plots,int food,int production,int days,long harvests,long trades,long revenueCents) {
         public int capacity(){return beds*2;}
         public int consumption(){return population*2;}
@@ -18,8 +22,8 @@ public final class VillageEconomy {
         public String evaluation(){return satisfaction()>=90?"繁荣":satisfaction()>=65?"稳定":satisfaction()>=40?"拮据":"危机";}
         public Village infrastructure(int h,int b,int p){return new Village(population,Math.max(0,h),Math.max(0,b),Math.max(0,p),food,production,days,harvests,trades,revenueCents);}
         public Village activity(boolean harvest,int units,long cents){return new Village(population,houses,beds,plots,Math.min(100000,food+(harvest?units:0)),production,days,harvests+(harvest?1:0),trades+(harvest?0:1),revenueCents+cents);}
-        public Village day(){
-            int make=population==0?0:Math.min(plots*2,population*5+Math.min(plots,8));
+        public Village day(int farmWork){
+            int make=population==0?0:Math.min(plots*2,farmWork);
             int stock=Math.max(0,Math.min(100000,food+make-consumption()));
             int p=population;
             if(food+make<consumption())p=Math.max(0,p-Math.max(1,p/20));
@@ -34,19 +38,46 @@ public final class VillageEconomy {
         public static Treasury decode(String value){String[] p=value.split(",");return new Treasury(Long.parseLong(p[0]),Long.parseLong(p[1]),Long.parseLong(p[2]),Long.parseLong(p[3]),Long.parseLong(p[4]));}
     }
     private final Geography geography;
+    private final Residents residents=new Residents();
+    private final Construction construction=new Construction();
     private final Map<String,Village> villages=new LinkedHashMap<>();
+    private final Map<String,Site> sites=new LinkedHashMap<>();
+    private int nextVillage=1;
     private final Map<String,Treasury> treasuries=new LinkedHashMap<>();
     public VillageEconomy(Geography map){
         geography=map;
-        for(var c:map.counties())villages.put(c.id(),new Village(12,5,10,102,72,60,0,0,0,0));
+        for(var c:map.settlements()){
+            sites.put(c.id(),new Site(c.id(),c.county(),c.name(),c.x(),c.z(),"npc",c.primary(),true));
+            villages.put(c.id(),new Village(c.primary()?12:8,5,10,102,72,60,0,0,0,0));
+        }
         for(String title:map.titles().keySet())treasuries.put(title,new Treasury(0,0,0,0,0));
     }
-    public static String name(Geography g,String county){return g.title(county).name().replace("伯爵领","")+"聚落";}
-    public County at(int x,int z){
-        for(County c:geography.counties())if(Math.abs(x-c.x())<=RADIUS&&Math.abs(z-c.z())<=RADIUS&&c.land().equals(geography.landAt(x,z)))return c;
+    public String name(String id){Site s=sites.get(id);return s==null?id:s.name();}
+    public Site site(String id){return sites.get(id);}
+    public List<Site> sites(){return List.copyOf(sites.values());}
+    public List<Site> countySites(String county){return sites.values().stream().filter(s->s.county().equals(county)).toList();}
+    public int owned(UUID uuid){String actor=Realm.actor(uuid);return (int)sites.values().stream().filter(s->!s.primary()&&s.owner().equals(actor)).count();}
+    public Site at(int x,int z){
+        for(Site c:sites.values())if(Math.abs(x-c.x())<=RADIUS&&Math.abs(z-c.z())<=RADIUS)return c;
         return null;
     }
+    public boolean canFound(int x,int z){
+        County c=geography.countyAt(x,z);return c!=null&&Terrain.lake(geography,x,z)==null&&sites.values().stream().noneMatch(s->Math.abs(s.x()-x)<150&&Math.abs(s.z()-z)<150);
+    }
+    public Site found(UUID owner,String name,int x,int z){
+        if(!canFound(x,z)||name==null||name.isBlank()||name.length()>20||name.contains(",")||name.contains(";"))return null;
+        County c=geography.countyAt(x,z);String id="p_village_"+nextVillage++;
+        Site site=new Site(id,c.id(),name,x,z,Realm.actor(owner),false,false);sites.put(id,site);
+        villages.put(id,new Village(4,0,0,0,40,0,0,0,0,0));for(int i=0;i<4;i++)residents.assign(id,i,4,i==0?Residents.Job.BUILDER:i==1?Residents.Job.FARMER:i==2?Residents.Job.WOODCUTTER:Residents.Job.MINER);
+        return site;
+    }
+    public boolean claim(UUID owner,String id){Site s=sites.get(id);if(s==null||s.primary()||!s.owner().equals("npc"))return false;
+        sites.put(id,new Site(s.id(),s.county(),s.name(),s.x(),s.z(),Realm.actor(owner),false,s.generated()));return true;
+    }
     public Village village(String id){return villages.get(id);}
+    public Residents residents(){return residents;}
+    public Construction construction(){return construction;}
+    public Residents.Output workforce(String id){return residents.output(id,village(id).population());}
     public Treasury treasury(String id){return treasuries.get(id);}
     public static String money(long cents){return String.format(Locale.ROOT,"%d.%02d",cents/100,cents%100);}
     public static int tributeRate(Rank rank){return switch(rank){case COUNTY->COUNTY_TRIBUTE;case DUCHY->DUCHY_TRIBUTE;default->0;};}
@@ -58,7 +89,7 @@ public final class VillageEconomy {
         treasuries.put(id,new Treasury(old.balance()+amount-up,old.income()+amount,old.tribute()+up,old.withdrawn(),remain));
         if(up>0&&t.parent()!=null)receive(t.parent(),up);
     }
-    private long tax(String id,int activityValue){long cents=(long)Math.max(0,activityValue)*VILLAGE_TAX;receive(id,cents);return cents;}
+    private long tax(String id,int activityValue){long cents=(long)Math.max(0,activityValue)*VILLAGE_TAX;receive(sites.get(id).county(),cents);return cents;}
     public void activity(String id,boolean harvest,int units,int value){
         Village v=village(id);if(v==null||units<=0||value<=0)return;
         long tax=tax(id,value);villages.put(id,v.activity(harvest,units,tax));
@@ -68,9 +99,9 @@ public final class VillageEconomy {
     }
     public void advanceDay(){
         for(String id:villages.keySet()){
-            Village v=village(id).day();
+            Residents.Output work=workforce(id);Village v=village(id).day(work.food());
             // The simulated economy earns activity value from crops plus subsistence/crafts, not from compulsory player wallet deductions.
-            long tax=tax(id,v.production()+v.population()*2);
+            long tax=tax(id,v.production()+work.market()+work.craft()+work.ore()+work.timber());
             villages.put(id,new Village(v.population(),v.houses(),v.beds(),v.plots(),v.food(),v.production(),v.days(),v.harvests(),v.trades(),v.revenueCents()+tax));
         }
     }
@@ -79,8 +110,15 @@ public final class VillageEconomy {
     public void save(Properties p){
         villages.forEach((id,v)->p.setProperty("village."+id,v.encode()));
         treasuries.forEach((id,t)->p.setProperty("treasury."+id,t.encode()));
+        residents.save(p);construction.save(p);p.setProperty("village.next",String.valueOf(nextVillage));
+        sites.forEach((id,s)->p.setProperty("village.site."+id,s.encode()));
     }
     public void load(Properties p,Map<String,Realm.Economy> legacy){
+        residents.load(p);construction.load(p);nextVillage=Integer.parseInt(p.getProperty("village.next","1"));
+        for(String k:p.stringPropertyNames())if(k.startsWith("village.site.")){
+            String id=k.substring(13);Site site=Site.decode(id,p.getProperty(k));if(geography.county(site.county())==null)continue;
+            sites.put(id,site);villages.putIfAbsent(id,new Village(4,0,0,0,40,0,0,0,0,0));
+        }
         for(String id:villages.keySet()){
             String value=p.getProperty("village."+id);
             if(value!=null)villages.put(id,Village.decode(value));

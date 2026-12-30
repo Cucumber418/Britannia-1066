@@ -25,6 +25,8 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     private final Geography map=new Geography();
     private Realm realm;
     private MedievalUI ui;
+    private ResidentService residents;
+    private StrategyAtlasServer strategy;
     private final Map<UUID,Location> birthDestinations=new HashMap<>();
     private String playWorld;
     private NamespacedKey courtKey,guardKey,guardOwnerKey;
@@ -44,7 +46,9 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         }
         getServer().getPluginManager().registerEvents(this,this);
         ui=new MedievalUI(this,map,realm);
-        new VillageService(this,map,realm,ui);
+        VillageService villages=new VillageService(this,map,realm,ui);
+        residents=new ResidentService(this,map,realm,villages,ui);
+        strategy=new StrategyAtlasServer(this,map,realm);
         new NoRedstone(this);
         var command=Objects.requireNonNull(getCommand("realm"));command.setExecutor(this);command.setTabCompleter(this);
         getServer().getScheduler().runTaskTimer(this,this::save,1200,1200);
@@ -55,7 +59,10 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         });
         getLogger().info("Britannia1066: "+map.counties().size()+" counties loaded. NOAA relief: "+ReliefGrid.available());
     }
-    @Override public void onDisable(){if(ui!=null)ui.shutdown();if(realm!=null)save();}
+    @Override public void onDisable(){if(strategy!=null)strategy.close();if(ui!=null)ui.shutdown();if(realm!=null)save();}
+    ResidentService residents(){return residents;}
+    StrategyAtlasServer strategy(){return strategy;}
+    void saveNow(){save();}
     private Path statePath(){return getDataFolder().toPath().resolve("realm.properties");}
     private void save(){if(realm==null)return;try{realm.save(statePath());}catch(IOException e){getLogger().severe("保存失败："+e.getMessage());}}
     private boolean inWorld(World w){return w!=null&&w.getName().equals(playWorld);}
@@ -174,18 +181,24 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     }
     private void ensureCourt(Chunk chunk){
         if(!inWorld(chunk.getWorld()))return;
+        World w=chunk.getWorld();
         for(County c:map.counties()){
-            if(Math.floorDiv(c.x(),16)!=chunk.getX()||Math.floorDiv(c.z(),16)!=chunk.getZ())continue;
-            boolean present=Arrays.stream(chunk.getEntities()).anyMatch(ent->c.id().equals(ent.getPersistentDataContainer().get(courtKey,PersistentDataType.STRING)));
-            if(!present){
-                World w=chunk.getWorld();int y=w.getHighestBlockYAt(c.x(),c.z())+1;
-                spawnCourt(new Location(w,c.x()+0.5,y,c.z()+0.5),c.id());
-            }
+            int sx=Math.floorDiv(c.x(),16),sz=Math.floorDiv(c.z(),16),kx=c.x()-16,kz=c.z()-10;
+            int cx=Math.floorDiv(kx,16),cz=Math.floorDiv(kz,16);
+            if(!((chunk.getX()==sx&&chunk.getZ()==sz)||(chunk.getX()==cx&&chunk.getZ()==cz)))continue;
+            if(!w.isChunkLoaded(sx,sz)||!w.isChunkLoaded(cx,cz))continue;
+            boolean present=false;
+            for(Chunk area:List.of(w.getChunkAt(sx,sz),w.getChunkAt(cx,cz)))
+                if(Arrays.stream(area.getEntities()).anyMatch(ent->c.id().equals(ent.getPersistentDataContainer().get(courtKey,PersistentDataType.STRING))))present=true;
+            if(present)continue;
+            int floor=map.elevation(kx,kz);
+            if(w.getBlockAt(kx,floor,kz).getType()==Material.COBBLESTONE&&w.getBlockAt(kx,floor+1,kz).isPassable())spawnCourt(new Location(w,kx+.5,floor+1,kz+.5),c.id());
+            else spawnCourt(new Location(w,c.x()+.5,w.getHighestBlockYAt(c.x(),c.z())+1,c.z()+.5),c.id());
         }
     }
     private void spawnCourt(Location loc,String title){
         loc.getWorld().spawn(loc,Villager.class,v->{
-            v.setCustomName("§6"+map.title(title).name()+" · 宫廷代表");
+            v.setCustomName("§6"+map.title(title).name()+" · 宫廷领主/代表");
             v.setCustomNameVisible(true);v.setAI(false);v.setInvulnerable(true);v.setPersistent(true);
             v.getPersistentDataContainer().set(courtKey,PersistentDataType.STRING,title);
         });
@@ -215,10 +228,30 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
                 }
                 case "list" -> {for(County county:map.counties())tell(p,county.id()+" "+map.title(county.id()).name()+" ("+county.x()+", "+county.z()+")");}
                 case "map" -> ui.openAtlas(p);
+                case "atlas" -> {if(strategy!=null)strategy.offer(p);}
                 case "village" -> {
-                    String target=a.length>=2?a[1]:current;
-                    if(map.county(target)==null){tell(p,"请指定伯爵领ID");break;}
+                    var site=realm.villages().at(p.getLocation().getBlockX(),p.getLocation().getBlockZ());
+                    String target=a.length>=2?a[1]:site==null?current:site.id();
+                    if(realm.villages().site(target)==null){tell(p,"请指定村庄ID");break;}
                     ui.village(p,target);
+                }
+                case "villages" -> {
+                    var site=realm.villages().sites();for(var v:site)if(current==null||v.county().equals(current))tell(p,v.id()+" "+v.name()+" ("+v.x()+", "+v.z()+")");
+                }
+                case "found" -> {
+                    if(a.length<2||current==null||!realm.canOwnVillage(uuid)){tell(p,"/realm found <村名>；冒险者最多拥有2个村庄");break;}
+                    String name=String.join(" ",Arrays.copyOfRange(a,1,a.length));
+                    int x=p.getLocation().getBlockX(),z=p.getLocation().getBlockZ();
+                    if(!realm.villages().canFound(x,z)||!p.getLocation().subtract(0,1,0).getBlock().getType().isSolid()){tell(p,"须在距离既有村庄至少150格的陆地上建立");break;}
+                    List<ItemStack> cost=List.of(new ItemStack(Material.OAK_PLANKS,64),new ItemStack(Material.COBBLESTONE,64),new ItemStack(Material.WHEAT,32),new ItemStack(Material.WHITE_BED,2));
+                    if(cost.stream().anyMatch(i->!p.getInventory().containsAtLeast(i,i.getAmount()))){tell(p,"需要64橡木木板、64圆石、32小麦、2白床");break;}
+                    var site=realm.villages().found(uuid,name,x,z);if(site==null){tell(p,"村名或位置无效");break;}
+                    for(ItemStack i:cost)p.getInventory().removeItem(i);save();tell(p,"建立 "+site.name()+"，初始4名人口；请在仓库准备材料建造住房及农田。");residents.sync();ui.village(p,site.id());
+                }
+                case "claim" -> {
+                    if(current==null){tell(p,"必须位于玩法世界陆地");break;}
+                    var site=realm.villages().at(p.getLocation().getBlockX(),p.getLocation().getBlockZ());
+                    if(site==null){tell(p,"必须到达目标乡村");break;}result(p,realm.claimVillage(uuid,site.id()));
                 }
                 case "treasury" -> {
                     String target=a.length>=2?a[1]:current;
@@ -308,9 +341,10 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     }
     @Override public List<String> onTabComplete(CommandSender s,Command c,String alias,String[] a){
         List<String> candidates=List.of();
-        if(a.length==1)candidates=List.of("help","where","map","list","origin","profile","quest","petition","grant","castle","guard","npc","economy","village","treasury","withdraw","cabinet","appoint");
+        if(a.length==1)candidates=List.of("help","where","map","atlas","list","origin","profile","quest","petition","grant","castle","guard","npc","economy","village","villages","found","claim","treasury","withdraw","cabinet","appoint");
         else if(a.length==2)switch(a[0]){
-            case "origin","village" -> candidates=map.counties().stream().map(County::id).toList();
+            case "origin" -> candidates=map.counties().stream().map(County::id).toList();
+            case "village" -> candidates=realm.villages().sites().stream().map(VillageEconomy.Site::id).toList();
             case "petition","grant","npc","cabinet","appoint","treasury","withdraw" -> candidates=new ArrayList<>(map.titles().keySet());
             case "quest" -> candidates=List.of("accept","turnin");
             case "castle" -> candidates=List.of("pos1","pos2","create","allow","deny");

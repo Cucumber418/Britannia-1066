@@ -4,12 +4,18 @@ import io.britannia1066.core.*;
 import org.bukkit.*;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.generator.WorldInfo;
-import java.util.Random;
+import java.util.*;
+import org.bukkit.generator.BiomeProvider;
+import org.bukkit.generator.BlockPopulator;
 
 /** Original 1066-inspired settlements, regional relief and continuous mineable caves. */
 public final class BritanniaGenerator extends ChunkGenerator {
     private final Geography map;
     public BritanniaGenerator(Geography map){this.map=map;}
+    @Override public BiomeProvider getDefaultBiomeProvider(WorldInfo w){return new BritanniaBiomes(map);}
+    @Override public boolean shouldGenerateMobs(){return true;}
+    @Override public List<BlockPopulator> getDefaultPopulators(World w){return List.of(new EcologyPopulator(map));}
+    @Override public int getBaseHeight(WorldInfo w,Random r,int x,int z,HeightMap hm){return Math.max(63,map.elevation(x,z))+1;}
     @Override public void generateNoise(WorldInfo world,Random random,int chunkX,int chunkZ,ChunkData data){
         int low=data.getMinHeight(),high=data.getMaxHeight(),sea=63;
         for(int x=0;x<16;x++)for(int z=0;z<16;z++){
@@ -19,42 +25,61 @@ public final class BritanniaGenerator extends ChunkGenerator {
             data.setBlock(x,low,z,Material.BEDROCK);
             data.setRegion(x,low+1,z,x+1,Math.min(0,h-3),z+1,Material.DEEPSLATE);
             if(h-3>0)data.setRegion(x,0,z,x+1,h-3,z+1,Material.STONE);
-            Material top=h<sea?Material.SAND:h>188?Material.STONE:h>161?Material.COARSE_DIRT:Material.GRASS_BLOCK;
-            if(h>222)top=Material.SNOW_BLOCK;
+            Ecology.Zone zone=Ecology.zone(map,wx,wz,h);
+            Material top=switch(zone){
+                case OCEAN,DEEP_OCEAN -> Math.floorMod(Terrain.hash(wx,2,wz),5)==0?Material.GRAVEL:Material.SAND;
+                case COAST,LAKE -> Material.SAND;case ROCKY -> Material.STONE;case SNOW -> Material.SNOW_BLOCK;
+                case TAIGA -> Math.floorMod(Terrain.hash(wx,1,wz),7)==0?Material.PODZOL:Material.GRASS_BLOCK;
+                case SWAMP -> Math.floorMod(Terrain.hash(wx,2,wz),3)==0?Material.CLAY:Material.GRASS_BLOCK;default -> Material.GRASS_BLOCK;
+            };if(town!=null&&land)top=Material.GRASS_BLOCK;
             data.setRegion(x,h-3,z,x+1,h,z+1,h<sea?Material.SAND:Material.DIRT);
             data.setBlock(x,h,z,top);
-            if(h<sea)data.setRegion(x,h+1,z,x+1,sea+1,z+1,Material.WATER);
+            Terrain.Lake lake=Terrain.lake(map,wx,wz);
+            int water=lake==null?sea:lake.surface();
+            if(h<water)data.setRegion(x,h+1,z,x+1,water+1,z+1,Material.WATER);
             for(int y=low+2;y<=h;y++){
                 boolean cave=Terrain.cave(wx,y,wz,h,town!=null);
-                boolean entrance=land&&Terrain.entrance(wx,y,wz,h,town!=null);
+                boolean entrance=land&&lake==null&&Terrain.entrance(wx,y,wz,h,town!=null);
                 if(cave||entrance){data.setBlock(x,y,z,land&&y>-50?Material.AIR:y<=-50?Material.LAVA:Material.WATER);continue;}
                 if(y>=h-4)continue;
                 Terrain.Ore ore=Terrain.ore(wx,y,wz);
                 if(ore!=Terrain.Ore.NONE)data.setBlock(x,y,z,Material.valueOf((y<0?"DEEPSLATE_":"")+ore.name()+"_ORE"));
             }
+            if(lake!=null)continue;
             if(land&&h>=sea&&h<112&&town==null&&Terrain.river(wx,wz)){data.setBlock(x,h-2,z,Material.GRAVEL);data.setBlock(x,h-1,z,Material.WATER);data.setBlock(x,h,z,Material.WATER);continue;}
-            if(land&&h>=sea&&town!=null){settlement(data,x,z,h,wx-town.x(),wz-town.z(),town.id());continue;}
-            if(land&&h>=sea&&h<160&&!Terrain.entrance(wx,h,wz,h,false)){
-                double woods=Terrain.noise(wx/130.0,wz/130.0);
-                if(Math.floorMod(Terrain.hash(wx,4,wz),13)==0)data.setBlock(x,h+1,z,Material.SHORT_GRASS);
-                if(woods>-.2&&Math.floorMod(Terrain.hash(wx,6,wz),woods>.45?39:131)==0&&x>=2&&x<=13&&z>=2&&z<=13){
-                    Material log=h>120?Material.SPRUCE_LOG:Material.OAK_LOG,leaves=h>120?Material.SPRUCE_LEAVES:Material.OAK_LEAVES;
-                    for(int y=h+1;y<=h+4;y++)data.setBlock(x,y,z,log);
-                    for(int dx=-2;dx<=2;dx++)for(int dz=-2;dz<=2;dz++)for(int dy=3;dy<=5;dy++)
-                        if((dx!=0||dz!=0||dy>4)&&Math.abs(dx)+Math.abs(dz)<5)data.setBlock(x+dx,h+dy,z+dz,leaves);
-                }
-            }
+            if(land&&h>=sea&&town!=null){settlement(data,x,z,h,wx-town.x(),wz-town.z(),town.id(),town.primary());continue;}
+
         }
     }
-    private void settlement(ChunkData d,int x,int z,int h,int dx,int dz,String id){
+    private void settlement(ChunkData d,int x,int z,int h,int dx,int dz,String id,boolean primary){
         int ax=Math.abs(dx),az=Math.abs(dz);
-        boolean fort=java.util.Set.of("c_london","c_york","c_wessex","c_kent","c_chester","c_dublin","c_edinburgh","c_gloucester").contains(id);
+        boolean fort=primary&&java.util.Set.of("c_london","c_york","c_wessex","c_kent","c_chester","c_dublin","c_edinburgh","c_gloucester").contains(id);
         if(fort&&Math.max(ax,az)==25&&Math.min(ax,az)>2){
             d.setBlock(x,h,z,Material.COBBLESTONE);
             for(int y=1;y<=4;y++)d.setBlock(x,h+y,z,Material.OAK_LOG);
             d.setBlock(x,h+5,z,Material.OAK_FENCE);return;
         }
+        Material station=null;
+        if(dx==5&&dz==15)station=Material.COMPOSTER;
+        if(dx==-7&&dz==6)station=Material.SMITHING_TABLE;
+        if(dx==-7&&dz==9)station=Material.BLAST_FURNACE;
+        if(dx==6&&dz==5)station=Material.BARREL;
+        if(dx==-7&&dz==15)station=Material.STONECUTTER;
+        if(dx==-7&&dz==-5)station=Material.FLETCHING_TABLE;
+        if(dx==6&&dz==-5)station=Material.CRAFTING_TABLE;
+        if(station!=null){d.setBlock(x,h,z,Material.COBBLESTONE);d.setBlock(x,h+1,z,station);return;}
         if(ax<=2&&az<=25||az<=2&&ax<=25){d.setBlock(x,h,z,Material.DIRT_PATH);return;}
+        // County castellum: an early timber-and-stone enclosure with a separate lord's hall.
+        if(primary&&dx>=-24&&dx<=-8&&dz>=-26&&dz<=-7){
+            int a=Math.abs(dx+16),b=Math.abs(dz+17);
+            if((a==8||b==9)&&!(dx==-16&&dz==-8)){
+                d.setBlock(x,h,z,Material.COBBLESTONE);
+                for(int y=1;y<=4;y++)d.setBlock(x,h+y,z,y<=2?Material.COBBLESTONE:Material.OAK_LOG);
+                d.setBlock(x,h+5,z,Material.OAK_FENCE);return;
+            }
+            if(house(d,x,z,h,dx+16,dz+19,4,3,true))return;
+            d.setBlock(x,h,z,Material.COBBLESTONE);return;
+        }
         // Common hall, timber-and-thatch cottages, and fields; no post-Conquest stone keep assumed.
         if(house(d,x,z,h,dx+11,dz+13,6,4,true))return;
         for(int cx:new int[]{-17,10,20})for(int cz:new int[]{10,-12}){

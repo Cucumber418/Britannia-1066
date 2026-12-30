@@ -13,6 +13,27 @@ public final class CoreTests {
         r.register(a,"Alice");r.register(b,"Bob");
         String c="c_london",d="d_kent";
         check(g.counties().size()==46,"county count");
+        check(g.settlements().size()>g.counties().size()*2,"scattered secondary settlements");
+        for(var site:g.settlements())check(g.countyAt(site.x(),site.z()).id().equals(site.county())&&g.settlementAt(site.x(),site.z()).id().equals(site.id()),"village geographical ownership "+site.id());
+        int lakes=0;for(var lake:Terrain.LAKES)if(Terrain.lake(g,lake.x(),lake.z())!=null){lakes++;check(g.elevation(lake.x(),lake.z())<lake.surface(),"lake basin below level");}
+        check(lakes>=4,"real lake basins");
+        Set<Ecology.Zone> zones=EnumSet.noneOf(Ecology.Zone.class);for(int x=-5500;x<2500;x+=120)for(int z=-6700;z<2500;z+=120)zones.add(Ecology.zone(g,x,z,g.elevation(x,z)));
+        check(zones.size()>=9&&zones.contains(Ecology.Zone.FOREST)&&zones.contains(Ecology.Zone.OCEAN),"diverse biomes");
+        Residents residents=new Residents();var person=residents.person(c,0,12);int aptitude=person.aptitude(Residents.Job.FARMER);
+        check(!person.name().isBlank()&&aptitude>=35&&aptitude<=100,"stable name and aptitude");
+        int farmBefore=residents.output(c,12).food();residents.energy(person,-100);
+        check(residents.person(c,0,12).stamina()==0&&residents.output(c,12).food()<farmBefore,"exhaustion reduces production");
+        residents.energy(person,100);check(residents.person(c,0,12).stamina()==100,"rest restores stamina");
+        check(residents.assign(c,0,12,Residents.Job.GUARD)&&residents.person(c,0,12).job()==Residents.Job.GUARD,"profession assignment");
+        check(residents.output(c,12).food()<farmBefore&&residents.output(c,12).guard()>0,"profession output changes");
+        Properties rp=new Properties();residents.save(rp);Residents rr=new Residents();rr.load(rp);check(rr.person(c,0,12).equals(residents.person(c,0,12)),"resident save persistence");
+        Construction queue=new Construction();
+        check(queue.enqueue(c,Construction.Type.COTTAGE,Construction.Style.STONE,100,70,100),"construction order");
+        check(!queue.enqueue(c,Construction.Type.FARM,Construction.Style.THATCH,101,70,101),"reject overlapping plot");
+        var order=queue.current(c);check(Construction.cost(order.type(),order.style()).containsKey("DEEPSLATE_TILES"),"stone style material list");
+        check(!Construction.cost(Construction.Type.COTTAGE,Construction.Style.TIMBER).equals(Construction.cost(Construction.Type.COTTAGE,Construction.Style.THATCH)),"distinct style requirements");
+        queue.replace(c,order.step());Properties cp=new Properties();queue.save(cp);Construction cq=new Construction();cq.load(cp);check(cq.current(c).progress()==1&&cq.current(c).style()==Construction.Style.STONE,"construction persistence");
+
         var ve=new VillageEconomy(g);String kingdom=g.title(d).parent();
         check(ve.village(c).population()==12&&ve.village(c).capacity()==20,"village initial housing");
         check(ve.at(g.county(c).x(),g.county(c).z()).id().equals(c),"physical village radius");
@@ -21,6 +42,11 @@ public final class CoreTests {
         check(ve.treasury(c).balance()==800,"count retains 80 percent");
         check(ve.treasury(d).balance()==170,"duke retains 85 percent of tribute");
         check(ve.treasury(kingdom).balance()==30,"king receives indirect tribute");
+        var hamlet=ve.countySites(c).stream().filter(s->!s.primary()).findFirst().orElseThrow();
+        VillageEconomy independent=new VillageEconomy(g);independent.activity(hamlet.id(),true,1,100);
+        check(independent.treasury(c).balance()==800,"secondary village taxes county");
+        check(independent.claim(a,hamlet.id())&&independent.owned(a)==1,"village ownership");
+        check(!independent.claim(b,hamlet.id()),"no takeover of player property");
         check(ve.village(c).food()==82&&ve.village(c).harvests()==1,"physical harvest");
         ve.activity(c,false,1,1);
         check(ve.village(c).trades()==1,"physical trade");
