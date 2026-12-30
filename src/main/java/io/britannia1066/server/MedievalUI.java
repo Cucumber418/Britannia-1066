@@ -499,7 +499,7 @@ public final class MedievalUI implements Listener {
         int i=0;for(var o:realm.villages().construction().orders(id).stream().filter(x->!x.complete()).limit(5).toList()){
             button(m,i++,Material.WRITABLE_BOOK,"§e#"+o.id()+" "+o.type().label+" · "+o.style().label,plugin.residents().manager(p,id)?"cancel:"+o.id():null,"§7"+o.progress()+"/"+o.total(),"§7"+o.status(),"§7点击取消剩余施工");
         }
-        Material[] icons={Material.WHITE_BED,Material.HAY_BLOCK,Material.CRAFTING_TABLE,Material.FURNACE,Material.SHIELD,Material.BARREL,Material.EMERALD,Material.WHEAT,Material.COBBLESTONE};
+        Material[] icons={Material.WHITE_BED,Material.HAY_BLOCK,Material.CRAFTING_TABLE,Material.FURNACE,Material.SHIELD,Material.BARREL,Material.EMERALD,Material.WHEAT,Material.COBBLESTONE,Material.COBBLESTONE};
         for(Construction.Type type:Construction.Type.values()){int n=type.ordinal();button(m,19+n,icons[n],"§e"+type.label,plugin.residents().manager(p,id)?"type:"+type.name():null,"§7选择风格并提交订单","§7在你站立处建造，须提前选择平坦空地");}
         int complete=(int)realm.villages().construction().orders(id).stream().filter(Construction.Order::complete).count();
         button(m,40,Material.BARREL,"§e仓库与材料","warehouse","§7已完工建筑 "+complete+" 栋");button(m,49,Material.BARRIER,"§e返回公告栏","back");show(p,m);

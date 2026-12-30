@@ -5,7 +5,7 @@ import java.util.*;
 /** Original modest medieval structures; inventories are checked by the server before each block is placed. */
 public final class Construction {
     public enum Type{
-        COTTAGE("民居"), GRANARY("粮仓"), WORKSHOP("工匠作坊"), SMITHY("铁匠铺"), GUARDHOUSE("卫兵岗亭"), STOREHOUSE("仓库"), MARKET("市场"), FARM("农田"), WALL("城墙段");
+        COTTAGE("民居"), GRANARY("粮仓"), WORKSHOP("工匠作坊"), SMITHY("铁匠铺"), GUARDHOUSE("卫兵岗亭"), STOREHOUSE("仓库"), MARKET("市场"), FARM("农田"), WALL("东西城墙"), WALL_NS("南北城墙");
         public final String label;Type(String label){this.label=label;}
     }
     public enum Style{
@@ -40,7 +40,7 @@ public final class Construction {
             case SMITHY->"矿石与工艺产出 +"+(level-1)*15+"%";
             case STOREHOUSE->"木材与矿石物流 +"+(level-1)*10+"%";
             case MARKET->"交易产出 +"+(level-1)*15+"%";
-            case GUARDHOUSE->"卫兵攻击 +"+(level-1)+" 点";case WALL->"墙体高度 "+(level+2)+" 格";
+            case GUARDHOUSE->"卫兵攻击 +"+(level-1)+" 点";case WALL,WALL_NS->"墙体高度 "+(level+2)+" 格";
         };}
         private Placement local(int u,int dy,int v,String block,String cost){int dx=switch(rotation){case 0->u;case 1->-v;case 2->-u;default->v;},dz=switch(rotation){case 0->v;case 1->u;case 2->-v;default->-u;};return new Placement(dx,dy,dz,block,cost);}
         public List<Placement> upgradePlan(){
@@ -53,7 +53,7 @@ public final class Construction {
                 String facing=new String[]{"SOUTH","WEST","NORTH","EAST"}[rotation];
                 p.add(local(u,1,v,"BED_FOOT_"+facing,"WHITE_BED"));p.add(local(u,1,v+1,"BED_HEAD_"+facing,""));
             }
-            if(type==Type.WALL)for(int x=-4;x<=4;x+=2)p.add(new Placement(x,level+3,0,"COBBLESTONE","COBBLESTONE"));
+            if(type==Type.WALL||type==Type.WALL_NS)for(int x=-4;x<=4;x+=2)p.add(new Placement(type==Type.WALL?x:0,level+3,type==Type.WALL_NS?x:0,"COBBLESTONE","COBBLESTONE"));
             String material=switch(type){case FARM->"BONE_MEAL";case SMITHY->"IRON_INGOT";case MARKET->"LEATHER";case GUARDHOUSE->"IRON_INGOT";default->"OAK_PLANKS";};
             for(int i=0;i<8*level;i++)p.add(new Placement(0,0,0,"SUPPLY",material));
             for(int i=0;i<4*level;i++)p.add(new Placement(0,0,0,"SUPPLY","COBBLESTONE"));
@@ -68,8 +68,8 @@ public final class Construction {
     private static void add(List<Placement> p,int x,int y,int z,String m){p.add(new Placement(x,y,z,m,m));}
     private static List<Placement> make(Type type){
         List<Placement> p=new ArrayList<>();
-        if(type==Type.WALL){
-            for(int x=-4;x<=4;x++)for(int y=0;y<=3;y++)add(p,x,y,0,"COBBLESTONE");
+        if(type==Type.WALL||type==Type.WALL_NS){
+            for(int x=-4;x<=4;x++)for(int y=0;y<=3;y++)add(p,type==Type.WALL?x:0,y,type==Type.WALL_NS?x:0,"COBBLESTONE");
             return List.copyOf(p);
         }
         if(type==Type.FARM){
@@ -115,7 +115,7 @@ public final class Construction {
             }
             result.add(new Placement(p.dx(),roofY,p.dz(),m,cost));
         }
-        if(t!=Type.FARM&&t!=Type.WALL){
+        if(t!=Type.FARM&&t!=Type.WALL&&t!=Type.WALL_NS){
             String gable=s==Style.STONE?"STONE_BRICKS":s==Style.TIMBER?"SPRUCE_PLANKS":"OAK_PLANKS";
             for(int x:new int[]{-3,3})for(int z=-4;z<=4;z++){
                 int top=4+Math.max(0,4-Math.abs(z))/(s==Style.TIMBER?1:s==Style.STONE?3:2);

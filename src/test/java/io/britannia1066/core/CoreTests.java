@@ -97,6 +97,7 @@ public final class CoreTests {
         check(local.residents().person(c,dead.slot(),local.village(c).population())==null,"immigration never reuses dead identity");
         check(r.charters(a)==2,"two new settlement charters");check(r.spendCharter(a)&&r.spendCharter(a)&&!r.spendCharter(a),"charters cannot exceed two uses");
         check(queue.enqueue("wall",Construction.Type.WALL,Construction.Style.STONE,100,70,100)&&queue.enqueue("wall",Construction.Type.WALL,Construction.Style.STONE,109,70,100),"adjacent wall segments");
+        check(Construction.halfX(Construction.Type.WALL_NS,Construction.Style.STONE)==0&&Construction.halfZ(Construction.Type.WALL_NS,Construction.Style.STONE)==4&&queue.enqueue("wall",Construction.Type.WALL_NS,Construction.Style.STONE,104,70,105),"north-south wall joins horizontal wall");
 
         int minHill=300,maxHill=0;
         for(double lon=-6.5;lon<=-3.0;lon+=.07)for(double lat=56.2;lat<=58.0;lat+=.07){

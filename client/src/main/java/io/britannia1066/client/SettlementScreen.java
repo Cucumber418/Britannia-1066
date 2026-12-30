@@ -43,7 +43,7 @@ final class SettlementScreen extends Screen {
         boolean hover=mx>=x&&mx<x+w&&my>=t&&my<b;c.fill(x,y,x+w,y+h,active?0xff58634a:hover&&enabled?0xff405241:0xff2d3c32);c.drawBorder(x,y,w,h,active||hover&&enabled?GOLD:BORDER);c.drawCenteredTextWithShadow(textRenderer,fit(s,w-4),x+w/2,y+(h-9)/2,enabled?INK:DIM);
         if(enabled)hits.add(new Hit(x,t,w,b-t,run));
     }
-    private int roof(String kind){return switch(kind){case "FARM"->0xffa5a85a;case "WALL"->0xff9d9b88;case "GUARDHOUSE"->0xff8e8073;case "SMITHY"->0xff828180;case "MARKET"->0xffa58063;default->0xffc39858;};}
+    private int roof(String kind){return switch(kind){case "FARM"->0xffa5a85a;case "WALL","WALL_NS"->0xff9d9b88;case "GUARDHOUSE"->0xff8e8073;case "SMITHY"->0xff828180;case "MARKET"->0xffa58063;default->0xffc39858;};}
     private void rect(DrawContext c,JsonObject b,boolean pending,boolean active){
         int xx=num(b,"x"),zz=num(b,"z"),rx=num(b,"rx"),rz=num(b,"rz");
         int x=px(xx-rx),y=pz(zz-rz),w=Math.max(3,px(xx+rx+1)-x),h=Math.max(3,pz(zz+rz+1)-y);

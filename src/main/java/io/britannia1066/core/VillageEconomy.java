@@ -94,7 +94,7 @@ public final class VillageEconomy {
         }
         for(var o:construction.orders(id))if(o.complete()&&!o.upgrade()){
             String k="built_"+o.id();int rx=o.custom().isEmpty()?4:2,rz=o.custom().isEmpty()?5:3;
-            if(o.type()==Construction.Type.FARM){rx=3;rz=4;}else if(o.type()==Construction.Type.WALL){rx=4;rz=0;}
+            if(o.type()==Construction.Type.FARM){rx=3;rz=4;}else if(o.type()==Construction.Type.WALL){rx=4;rz=0;}else if(o.type()==Construction.Type.WALL_NS){rx=0;rz=4;}
             out.add(new Construction.Building(k,o.type(),o.type().label,o.x(),o.y(),o.z(),rx,rz,0,o.type()==Construction.Type.COTTAGE?2:0,construction.level(id,k)));
         }
         return List.copyOf(out);
