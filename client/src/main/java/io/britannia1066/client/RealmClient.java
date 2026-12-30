@@ -94,8 +94,8 @@ final class RealmClient {
         var tr=client.textRenderer;int w=client.getWindow().getScaledWidth(),mid=w/2;
         StatusBar.draw(c,tr,w,0);
         MiniMap.draw(c,client,hud);
-        String area=str(hud,"area");int sw=Math.min(w-12,tr.getWidth(area)+16);
-        c.fill(mid-sw/2,StatusBar.HEIGHT+2,mid+sw/2,StatusBar.HEIGHT+15,0xc9212b22);
-        c.drawCenteredTextWithShadow(tr,tr.trimToWidth(area,Math.max(1,sw-8)),mid,StatusBar.HEIGHT+4,0xffd0c6a8);
+        String area=str(hud,"area");int mapSize=Math.min(88,Math.min(w/4,client.getWindow().getScaledHeight()/3));int margin=mapSize>=37?mapSize+15:6;int sw=Math.min(w-margin-6,tr.getWidth(area)+16);int start=Math.max(margin,mid-sw/2);
+        c.fill(start,StatusBar.HEIGHT+2,start+sw,StatusBar.HEIGHT+15,0xc9212b22);
+        c.drawCenteredTextWithShadow(tr,tr.trimToWidth(area,Math.max(1,sw-8)),start+sw/2,StatusBar.HEIGHT+4,0xffd0c6a8);
     }
 }

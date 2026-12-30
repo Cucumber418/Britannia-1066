@@ -57,7 +57,7 @@ public final class Construction {
             String material=switch(type){case FARM->"BONE_MEAL";case SMITHY->"IRON_INGOT";case MARKET->"LEATHER";case GUARDHOUSE->"IRON_INGOT";default->"OAK_PLANKS";};
             for(int i=0;i<8*level;i++)p.add(new Placement(0,0,0,"SUPPLY",material));
             for(int i=0;i<4*level;i++)p.add(new Placement(0,0,0,"SUPPLY","COBBLESTONE"));
-            return List.copyOf(p);
+            p.sort(Comparator.comparingInt(q->q.block().equals("SUPPLY")?0:1));return List.copyOf(p);
         }
     }
     public static Map<String,Integer> cost(List<Placement> plan){Map<String,Integer> out=new TreeMap<>();for(Placement p:plan)if(!p.cost().isEmpty())out.merge(p.cost(),1,Integer::sum);return out;}

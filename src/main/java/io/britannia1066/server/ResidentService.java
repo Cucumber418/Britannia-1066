@@ -179,8 +179,7 @@ final class ResidentService implements Listener {
         for(var o:realm.villages().construction().orders(s.id()))if(o.complete()&&!o.upgrade()&&o.type()==Construction.Type.FARM)fields.add(new int[]{o.x()-3,o.z()-4,o.x()+3,o.z()+4});
         for(int[] f:fields)for(int x=f[0];x<=f[2]&&done<budget;x++)for(int z=f[1];z<=f[3]&&done<budget;z++){
             if(Math.pow(x-v.getLocation().getX(),2)+Math.pow(z-v.getLocation().getZ(),2)>50||realm.protectedBlock(x,z))continue;
-            if(Math.abs((long)x-s.x())>R||Math.abs((long)z-s.z())>R){p.sendMessage("§c选址超出村庄范围。");return;}
-        int y=w.getHighestBlockYAt(x,z);for(int yy=y-1;yy<=y+1;yy++){
+            int y=w.getHighestBlockYAt(x,z);for(int yy=y-1;yy<=y+1;yy++){
                 Block b=w.getBlockAt(x,yy,z);
                 if(b.getBlockData() instanceof Ageable a&&(b.getType()==Material.WHEAT||b.getType()==Material.CARROTS||b.getType()==Material.POTATOES||b.getType()==Material.BEETROOTS)&&a.getAge()==a.getMaximumAge()){
                     a.setAge(0);b.setBlockData(a,false);done++;break;
@@ -238,9 +237,9 @@ final class ResidentService implements Listener {
     void queueAt(Player p,String id,Construction.Type type,Construction.Style style,int x,int z){
         Site s=realm.villages().site(id);World w=world();
         if(s==null||w==null||!local(p,id)||!manager(p,id)){p.sendMessage("§c无村庄管理权限。");return;}
-        int y=w.getHighestBlockYAt(x,z);while(y>w.getMinHeight()+1&&w.getBlockAt(x,y,z).isPassable())y--;
         int rx=Construction.halfX(type,style),rz=Construction.halfZ(type,style);
-        if(Math.abs(x-s.x())>R-rx-1||Math.abs(z-s.z())>R-rz-1||!loaded(w,s)){p.sendMessage("§c请在本村范围内选择平坦空地。");return;}
+        if(Math.abs((long)x-s.x())>R-rx-1||Math.abs((long)z-s.z())>R-rz-1||!loaded(w,s)){p.sendMessage("§c请在本村范围内选择平坦空地。");return;}
+        int y=w.getHighestBlockYAt(x,z);while(y>w.getMinHeight()+1&&w.getBlockAt(x,y,z).isPassable())y--;
         for(var b:realm.villages().buildings(id))if(Math.abs(x-b.x())<=rx+b.halfX()&&Math.abs(z-b.z())<=rz+b.halfZ()){p.sendMessage("§c选址与已有建筑重叠。");return;}
         for(int dx=-rx;dx<=rx;dx++)for(int dz=-rz;dz<=rz;dz++){
             Block ground=w.getBlockAt(x+dx,y,z+dz);
@@ -293,7 +292,7 @@ final class ResidentService implements Listener {
             if(!realm.canBuild(p.getUniqueId(),x,z)&&!p.hasPermission("britannia.admin")){p.sendMessage("§c建筑位于无权限城堡区。");return;}
         for(var place:b.upgradePlan())if(!place.block().equals("SUPPLY")){
             Block at=w.getBlockAt(b.x()+place.dx(),b.y()+place.dy(),b.z()+place.dz());
-            if(!at.getType().isAir()||!at.getRelative(BlockFace.DOWN).getType().isSolid()&&place.block().startsWith("BED_")){p.sendMessage("§c升级床位空间被占用或缺少地板。");return;}
+            if(!at.getType().isAir()&&!at.getBlockData().matches(data(place.block()))||!at.getRelative(BlockFace.DOWN).getType().isSolid()&&place.block().startsWith("BED_")){p.sendMessage("§c升级床位空间被占用或缺少地板。");return;}
         }
         if(realm.villages().construction().upgrade(id,b)){plugin.saveNow();p.sendMessage("§a升级已加入村庄建造队列。");}else p.sendMessage("§c该建筑正在升级或队列已满。");
     }
@@ -331,6 +330,7 @@ final class ResidentService implements Listener {
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void move(EntityMoveEvent e){
         if(!(e.getEntity() instanceof Villager v))return;String id=village(v);if(id==null)return;Site s=realm.villages().site(id);
+        if(v.isSleeping()&&e.getFrom().distanceSquared(e.getTo())>.04)v.wakeup();
         if(s!=null&&(Math.abs(e.getTo().getX()-s.x())>R-1||Math.abs(e.getTo().getZ()-s.z())>R-1))e.setCancelled(true);
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void change(EntityChangeBlockEvent e){if(village(e.getEntity())!=null)e.setCancelled(true);}

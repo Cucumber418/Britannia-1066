@@ -104,7 +104,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         if(c==null||!unformed(p)){tell(p,"无效的出身选择，或你已选择出身。");return false;}
         World w=Bukkit.getWorld(playWorld);if(w==null){tell(p,"玩法世界尚未准备完成。");return false;}
         // Choose a safe wilderness site inside the selected county, clear of every settlement.
-        Random rng=new Random(p.getUniqueId().getMostSignificantBits()^c.id().hashCode());
+        Random rng=new Random(p.getUniqueId().getMostSignificantBits()^c.id().hashCode()^System.nanoTime());
         Location target=null;
         for(int attempt=0;attempt<180&&target==null;attempt++){
             double angle=rng.nextDouble()*Math.PI*2;int dist=65+rng.nextInt(170);

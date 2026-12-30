@@ -175,7 +175,7 @@ public final class CoreTests {
         for(int i=0;i<4;i++)check(r.addGuard(a,c,UUID.randomUUID()),"guard slot");
         check(!r.addGuard(a,c,UUID.randomUUID()),"guard cap");
         Path temp=Files.createTempDirectory("britannia-test").resolve("realm.properties");
-        r.save(temp);Realm loaded=Realm.load(g,temp);
+        r.save(temp);Realm loaded=Realm.load(g,temp);check(loaded.charters(a)==0,"consumed charters persist across restart");
         check(loaded.owner(c).equals(Realm.actor(a)),"persistent title");
         check(loaded.profile(a).coins()==160,"persistent reward");
         check(!loaded.canBuild(b,x,z)&&loaded.canBuild(a,x,z),"persistent castle");
