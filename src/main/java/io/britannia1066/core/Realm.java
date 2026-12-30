@@ -95,7 +95,7 @@ public final class Realm {
         if(map.county(county)==null)return Result.no("未知伯爵领");
         if(!p.origin().isEmpty())return Result.no("你已选择出身地");
         players.put(id,new Profile(id,p.name(),county,p.coins(),p.prestige(),p.quest(),p.nextQuest()));
-        return Result.yes("你成为 "+map.title(county).name()+" 的冒险者。出身不会移动你的位置。");
+        return Result.yes("你成为 "+map.title(county).name()+" 的冒险者。");
     }
     public Result acceptQuest(UUID id,String county,long now){
         Profile p=players.get(id);

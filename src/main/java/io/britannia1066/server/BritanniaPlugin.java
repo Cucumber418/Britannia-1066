@@ -24,6 +24,8 @@ import java.io.IOException;
 public final class BritanniaPlugin extends JavaPlugin implements Listener,CommandExecutor,TabCompleter {
     private final Geography map=new Geography();
     private Realm realm;
+    private MedievalUI ui;
+    private final Map<UUID,Location> birthDestinations=new HashMap<>();
     private String playWorld;
     private NamespacedKey courtKey,guardKey,guardOwnerKey;
     private final Map<UUID,Location> pointA=new HashMap<>();
@@ -41,6 +43,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
             getServer().getPluginManager().disablePlugin(this);return;
         }
         getServer().getPluginManager().registerEvents(this,this);
+        ui=new MedievalUI(this,map,realm);
         var command=Objects.requireNonNull(getCommand("realm"));command.setExecutor(this);command.setTabCompleter(this);
         getServer().getScheduler().runTaskTimer(this,this::save,1200,1200);
         getServer().getScheduler().runTaskTimer(this,()->{realm.advanceDay();save();},6000,6000);
@@ -48,9 +51,9 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
             for(World w:Bukkit.getWorlds())if(inWorld(w))for(Chunk c:w.getLoadedChunks())ensureCourt(c);
             for(Player p:Bukkit.getOnlinePlayers())register(p);
         });
-        getLogger().info("Britannia1066: "+map.counties().size()+" counties loaded.");
+        getLogger().info("Britannia1066: "+map.counties().size()+" counties loaded. NOAA relief: "+ReliefGrid.available());
     }
-    @Override public void onDisable(){if(realm!=null)save();}
+    @Override public void onDisable(){if(ui!=null)ui.shutdown();if(realm!=null)save();}
     private Path statePath(){return getDataFolder().toPath().resolve("realm.properties");}
     private void save(){if(realm==null)return;try{realm.save(statePath());}catch(IOException e){getLogger().severe("保存失败："+e.getMessage());}}
     private boolean inWorld(World w){return w!=null&&w.getName().equals(playWorld);}
@@ -61,12 +64,33 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     private void result(Player p,Realm.Result r){tell(p,(r.ok()?"§a":"§c")+r.message());if(r.ok())save();}
     private void register(Player p){
         var profile=realm.register(p.getUniqueId(),p.getName());save();
-        if(profile.origin().isEmpty())tell(p,"欢迎，冒险者！使用 /realm list 查看伯爵领，/realm origin <ID> 选择出身。选择不会传送。");
+        ui.register(p);
     }
     @EventHandler public void join(PlayerJoinEvent e){register(e.getPlayer());}
     @EventHandler public void quit(PlayerQuitEvent e){pointA.remove(e.getPlayer().getUniqueId());pointB.remove(e.getPlayer().getUniqueId());lastWarning.remove(e.getPlayer().getUniqueId());}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
-    public void teleport(PlayerTeleportEvent e){e.setCancelled(true);tell(e.getPlayer(),"自由旅行只能通过实际移动；传送已禁用。");}
+    public void teleport(PlayerTeleportEvent e){
+        Location destination=birthDestinations.get(e.getPlayer().getUniqueId());
+        if(destination!=null&&destination.equals(e.getTo())&&e.getCause()==PlayerTeleportEvent.TeleportCause.PLUGIN)return;
+        e.setCancelled(true);tell(e.getPlayer(),"自由旅行只能通过实际移动；传送已禁用。");
+    }
+    private boolean unformed(Player p){var q=realm.profile(p.getUniqueId());return q!=null&&q.origin().isEmpty();}
+    boolean chooseBirth(Player p,String id){
+        County c=map.county(id);
+        if(c==null||!unformed(p)){tell(p,"无效的出身选择，或你已选择出身。");return false;}
+        World w=Bukkit.getWorld(playWorld);if(w==null){tell(p,"玩法世界尚未准备完成。");return false;}
+        int x=c.x(),z=c.z()+3;
+        w.getChunkAt(Math.floorDiv(x,16),Math.floorDiv(z,16)).load();
+        Location target=new Location(w,x+.5,w.getHighestBlockYAt(x,z)+1,z+.5);
+        boolean moved;birthDestinations.put(p.getUniqueId(),target);
+        try{moved=p.teleport(target,PlayerTeleportEvent.TeleportCause.PLUGIN);}finally{birthDestinations.remove(p.getUniqueId());}
+        if(!moved){tell(p,"出生位置未成功加载，请重试。");return false;}
+        Realm.Result r=realm.chooseOrigin(p.getUniqueId(),id);result(p,r);return r.ok();
+    }
+    @EventHandler(ignoreCancelled=true) public void noWalkBeforeBirth(PlayerMoveEvent e){
+        if(e instanceof PlayerTeleportEvent||!unformed(e.getPlayer())||e.getTo()==null)return;
+        if(e.getFrom().getBlockX()!=e.getTo().getBlockX()||e.getFrom().getBlockZ()!=e.getTo().getBlockZ())e.setCancelled(true);
+    }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void pearl(PlayerInteractEvent e){
         if(e.getItem()!=null&&(e.getItem().getType()==Material.ENDER_PEARL||e.getItem().getType()==Material.CHORUS_FRUIT)){
@@ -77,11 +101,11 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void place(BlockPlaceEvent e){
-        if(!allowed(e.getPlayer(),e.getBlock()) || guarded(e.getPlayer(),e.getBlock()))e.setCancelled(true);
+        if(unformed(e.getPlayer())||!allowed(e.getPlayer(),e.getBlock()) || guarded(e.getPlayer(),e.getBlock()))e.setCancelled(true);
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void breakBlock(BlockBreakEvent e){
-        if(!allowed(e.getPlayer(),e.getBlock()) || guarded(e.getPlayer(),e.getBlock()))e.setCancelled(true);
+        if(unformed(e.getPlayer())||!allowed(e.getPlayer(),e.getBlock()) || guarded(e.getPlayer(),e.getBlock()))e.setCancelled(true);
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void multiPlace(BlockMultiPlaceEvent e){
@@ -169,8 +193,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
         if(e.getHand()!=EquipmentSlot.HAND)return;
         String id=e.getRightClicked().getPersistentDataContainer().get(courtKey,PersistentDataType.STRING);
         if(id==null||map.title(id)==null)return;e.setCancelled(true);
-        tell(e.getPlayer(),map.title(id).name()+"：当前持有者 "+realm.displayOwner(id));
-        tell(e.getPlayer(),"“旅人，我们需要物资与可靠的人才。” /realm quest accept 领取委托；/realm quest turnin 交付；/realm petition "+id+" 请求册封。");
+        ui.court(e.getPlayer(),id);
     }
     private boolean nearCourt(Player p,String county){
         for(Entity ent:p.getNearbyEntities(10,6,10))if(county.equals(ent.getPersistentDataContainer().get(courtKey,PersistentDataType.STRING)))return true;return false;
@@ -189,7 +212,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
                     Collections.reverse(chain);tell(p,String.join(" > ",chain)+"；"+current);
                 }
                 case "list" -> {for(County county:map.counties())tell(p,county.id()+" "+map.title(county.id()).name()+" ("+county.x()+", "+county.z()+")");}
-                case "map" -> tell(p,"原型手绘岛屿范围约 X=-5500~2600，Z=-6800~2300；/realm list 可查看各地宫廷坐标。");
+                case "map" -> ui.openAtlas(p);
                 case "economy" -> {
                     if(current==null){tell(p,"须进入伯爵领");break;}
                     var e=realm.economy(current);tell(p,map.title(current).name()+" · 虚拟人口 "+e.population()+" · 粮食 "+e.food()+" · 木材 "+e.timber()+" · 矿石 "+e.ore()+" · 国库 "+e.treasury()+" · 模拟第 "+e.days()+" 日");
@@ -204,7 +227,7 @@ public final class BritanniaPlugin extends JavaPlugin implements Listener,Comman
                     Player target=Bukkit.getPlayerExact(a[3]);if(!a[3].equalsIgnoreCase("npc")&&target==null){tell(p,"目标不在线");break;}
                     result(p,realm.appoint(uuid,a[1],office,a[3].equalsIgnoreCase("npc")?null:target.getUniqueId()));
                 }
-                case "origin" -> {if(a.length<2)tell(p,"用法：/realm origin <伯爵领ID>");else result(p,realm.chooseOrigin(uuid,a[1]));}
+                case "origin" -> {if(a.length<2)ui.birth(p);else chooseBirth(p,a[1]);}
                 case "profile" -> {var profile=realm.profile(uuid);tell(p,"出身："+profile.origin()+" | 金币："+profile.coins()+" | 声望："+profile.prestige()+" | 任务："+profile.quest()+" | 头衔："+String.join(", ",realm.holdings(uuid)));}
                 case "petition" -> {
                     if(a.length<2||current==null||!nearCourt(p,current)){tell(p,"须在当地宫廷代表旁执行 /realm petition <头衔ID>");break;}

@@ -13,6 +13,24 @@ public final class CoreTests {
         r.register(a,"Alice");r.register(b,"Bob");
         String c="c_london",d="d_kent";
         check(g.counties().size()==46,"county count");
+        int minHill=300,maxHill=0;
+        for(int sx=-1500;sx<=-600;sx+=60)for(int sz=-5400;sz<=-4100;sz+=60){
+            if(g.landAt(sx,sz)!=null){int height=g.elevation(sx,sz);minHill=Math.min(minHill,height);maxHill=Math.max(maxHill,height);}
+        }
+        check(maxHill-minHill>45,"highlands have significant relief");
+        check(maxHill>130,"mountains above lowlands");
+        check(Terrain.settlement(g,g.county(c).x(),g.county(c).z())!=null,"settlement plan");
+        int cave=0,stone=0;Set<Terrain.Ore> ores=new HashSet<>();
+        for(int sx=0;sx<100;sx+=2)for(int sz=0;sz<100;sz+=2)for(int sy=-55;sy<60;sy+=2){
+            if(Terrain.cave(sx,sy,sz,100,false))cave++;else stone++;ores.add(Terrain.ore(sx,sy,sz));
+        }
+        check(cave>500&&stone>cave*3,"caverns and solid rock");
+        check(ores.containsAll(EnumSet.allOf(Terrain.Ore.class)),"all mineral types");
+        check(Atlas.politicalGroup(g,g.county(c),0).equals(c),"county view");
+        check(Atlas.politicalGroup(g,g.county(c),1).equals(d),"duchy view");
+        check(Atlas.politicalGroup(g,g.county(c),3).equals("k_england"),"kingdom cap");
+        for(Atlas.Mode mode:Atlas.Mode.values())check(Atlas.render(g,r,mode,0,Atlas.CENTER_X,Atlas.CENTER_Z).getWidth()==128,"atlas render "+mode);
+
         check(g.countyAt(g.county(c).x(),g.county(c).z()).id().equals(c),"county lookup");
         check(g.countyAt(100000,100000)==null,"sea");
         for(County k:g.counties())check(g.countyAt(k.x(),k.z()).id().equals(k.id()),"seed ownership "+k.id());

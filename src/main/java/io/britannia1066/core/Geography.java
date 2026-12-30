@@ -131,10 +131,5 @@ public final class Geography {
         for(long x=r.x1;x<=r.x2;x++)for(long z=r.z1;z<=r.z2;z++){County c=countyAt((int)x,(int)z);if(c==null||!c.id.equals(id))return false;}
         return true;
     }
-    public int elevation(int x,int z) {
-        if(landAt(x,z)==null)return 52;
-        double h=69+7*Math.sin(x/350.0)+5*Math.cos(z/410.0)+3*Math.sin((x+z)/93.0);
-        if(z<-3000) h+=15;
-        return Math.max(66,(int)Math.round(h));
-    }
+    public int elevation(int x,int z) {return Terrain.height(this,x,z);}
 }
