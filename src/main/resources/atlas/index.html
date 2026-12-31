@@ -1,61 +1,191 @@
 <!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Britannia 1066 — 战略地图</title>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>不列颠纪年 · 实时卫星地图</title>
 <style>
-:root{--ink:#e8e0c9;--muted:#a4a79b;--gold:#d3b477;--line:#48534a;--bg:#16231f;--panel:#202d28}*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:14px Georgia,"Microsoft Yahei",serif;overflow:hidden}button,input,select{font:inherit;color:inherit;background:#2d3c33;border:1px solid #526354;border-radius:3px;padding:8px 12px}button{cursor:pointer}button:hover,button.selected{border-color:#d3b477;background:#4a513d;color:#f3d89d}header{height:62px;display:flex;align-items:center;padding:0 20px;gap:18px;border-bottom:1px solid var(--line);background:#1d2a23}header h1{font-weight:400;color:var(--gold);letter-spacing:2px;font-size:23px;margin:0}header small{color:var(--muted);font-size:12px}.toolbar{display:flex;gap:5px;margin-left:auto}#layout{display:flex;height:calc(100dvh - 62px)}#map{position:relative;flex:1;min-width:0;overflow:hidden;background:#2c5267}canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}aside{width:318px;background:var(--panel);border-left:1px solid var(--line);padding:18px;overflow-y:auto}h2{color:var(--gold);font-size:22px;font-weight:400;margin:12px 0 5px}h3{color:#d8c28b;font-weight:400;margin:23px 0 10px;font-size:15px}small,.hint{color:var(--muted)}#search{width:100%;margin-top:14px}.stat{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #3b4940}.stat strong{color:#eee0af}.vill{padding:9px 3px;border-bottom:1px solid #3b4940;cursor:pointer}.vill:hover{color:var(--gold)}.controls{position:absolute;top:14px;left:15px;display:flex;gap:6px;align-items:center}.controls button{background:#24342de6}.compass{position:absolute;right:20px;top:17px;color:#f2e6b8;font-size:22px;text-align:center;pointer-events:none;text-shadow:0 1px 4px black}.foot{position:absolute;bottom:14px;left:14px;background:#24332be8;padding:10px 14px;border:1px solid #66715e;color:#d8dbc7;font-size:12px;pointer-events:none}.legend{position:absolute;right:16px;bottom:14px;background:#24332be8;padding:10px 14px;border:1px solid #66715e;font-size:12px}.legend span{display:inline-block;height:10px;width:75px;margin-left:8px;vertical-align:middle}.status{color:#b0c9a8;font-size:12px}#resultList{max-height:180px;overflow:auto}.result{padding:8px;border-bottom:1px solid #4a594b;cursor:pointer}.result:hover{background:#445345}.subtitle{color:#9daea0;margin:10px 0;line-height:1.6}#hoverTip{position:absolute;display:none;pointer-events:none;background:#18241eeF;color:#f4e5bc;border:1px solid #b39b65;padding:10px 12px;max-width:260px;box-shadow:0 4px 18px #0008;font-size:13px;line-height:1.65;z-index:5}#hoverTip strong{display:block;color:#f4d595;font-size:15px}#hoverTip span{display:block;color:#d8ddcc}.selectedPlace{color:#f0d59c}.empty{padding-top:15px;color:#b8bdae;line-height:1.7}@media(max-width:790px){aside{width:235px;padding:12px}header{height:88px;flex-wrap:wrap;gap:5px;padding:8px}header h1{font-size:18px}.toolbar{margin-left:0}#layout{height:calc(100dvh - 88px)}button{padding:6px 8px}}@media(max-width:530px){aside{width:165px;font-size:12px}.controls select{max-width:95px}.compass{display:none}}
+:root{color-scheme:dark;--bg:#121c1d;--panel:#1c2928;--line:#3b4b43;--gold:#d8be87;--ink:#e6e9dd;--muted:#9aaea3;--green:#94cc96}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px system-ui,"Microsoft YaHei",sans-serif;overflow:hidden}button,input,select{font:inherit;color:inherit;background:#263831;border:1px solid #4c6053;border-radius:5px;padding:8px 12px}button{cursor:pointer}button:hover,button.active{border-color:var(--gold);background:#3c4533;color:#f6dba4}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}button:disabled{opacity:.55;cursor:default}
+header{height:64px;display:flex;align-items:center;gap:20px;padding:0 19px;border-bottom:1px solid var(--line);background:#1b2926}h1,h2,h3{font-family:Georgia,"Microsoft YaHei",serif;font-weight:500}h1{font-size:22px;color:var(--gold);margin:0;white-space:nowrap;letter-spacing:1px}.brand small{display:block;color:var(--muted);font:10px system-ui;letter-spacing:2px;margin-top:3px}.modes{display:flex;gap:5px;margin:auto}.connection{display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:12px;color:var(--muted)}.dot{width:8px;height:8px;border-radius:50%;background:#e0ac6a}.dot.live{background:var(--green);box-shadow:0 0 0 3px #94cc9625}
+main{display:flex;height:calc(100dvh - 64px)}#map{flex:1;position:relative;min-width:0;background:#335361;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas.drag{cursor:grabbing}aside{width:326px;flex-shrink:0;padding:16px;background:var(--panel);border-left:1px solid var(--line);overflow:auto}h2{font-size:23px;color:var(--gold);margin:15px 0 8px;overflow-wrap:anywhere}h3{font-size:15px;color:var(--gold);margin:19px 0 9px}.muted{font-size:12px;color:var(--muted);line-height:1.65}.line{border-bottom:1px solid var(--line);padding:9px 0;display:flex;justify-content:space-between;gap:12px;font-size:13px}.line strong{font-weight:500;text-align:right;overflow-wrap:anywhere}.controls{position:absolute;top:15px;left:15px;display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100% - 90px)}.controls button{background:#1a2b28ed;min-width:36px}.controls button:hover{background:#394b3d}.controls select{background:#1a2b28ed}.compass{position:absolute;right:19px;top:15px;border:1px solid #b5ad8c6b;border-radius:100%;background:#172825d9;width:48px;height:48px;display:grid;place-items:center;line-height:1;color:var(--gold);font-size:20px;pointer-events:none}.compass small{font-size:10px;display:block;text-align:center}.bottom{position:absolute;bottom:15px;left:15px;display:flex;flex-direction:column;gap:6px;pointer-events:none}.tag{background:#192b28e8;border:1px solid #607466;padding:9px 12px;border-radius:5px;font-size:12px;color:#e1e7db;max-width:min(440px,72vw)}#legend{position:absolute;right:15px;bottom:15px;background:#192b28e8;border:1px solid #607466;padding:11px 13px;border-radius:5px;font-size:12px;display:grid;gap:7px;pointer-events:none}.key{display:flex;align-items:center;gap:7px}.key i{width:11px;height:11px;background:#e3c78b;border-radius:1px}.key i.v{border-radius:50%;width:7px;height:7px;background:#e7e7da}.key i.p{border-radius:50%;background:#93dbff;box-shadow:0 0 0 2px #0e3e4c}.key i.r{background:#739e63}.key i.f{background:#a8ad89}#tip{position:absolute;display:none;pointer-events:none;background:#162623f5;border:1px solid #a48c5a;border-radius:5px;padding:10px 12px;max-width:245px;z-index:3;box-shadow:0 8px 24px #0005;white-space:pre-line;line-height:1.5;font-size:12px}#tip b{color:var(--gold);display:block;font-size:14px}#search{width:100%;padding:10px 12px}#results{max-height:190px;overflow:auto}.item{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:10px 2px;width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;border-radius:0;font-size:13px}.item span{overflow-wrap:anywhere}.item small{color:var(--muted);flex-shrink:0;font-size:11px}.item:hover{background:#2e3e34;border-color:var(--line)}.item .playerdot{color:#99dbff}.checkline{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#d0dacd;padding:11px 0;border-bottom:1px solid var(--line)}.checkline input{accent-color:#baad7e;vertical-align:middle}.titleline{display:flex;align-items:center;justify-content:space-between;gap:8px}.titleline button{font-size:12px;padding:5px 9px}.follow{width:100%;margin-top:12px}.hide{display:none!important}#panelToggle{display:none}.state{border-top:1px solid var(--line);margin-top:20px;padding-top:12px}
+@media(max-width:850px){header{gap:8px;padding:0 10px}h1{font-size:18px}.brand small{font-size:9px}.modes{gap:3px}.modes button{padding:7px 8px;font-size:12px}aside{width:270px}.connection{font-size:11px}.controls{top:10px;left:10px}.compass{right:10px;top:10px}}
+@media(max-width:640px){header{height:94px;flex-wrap:wrap;justify-content:space-between;gap:0;padding:8px 10px}.modes{order:3;width:100%;margin:0;justify-content:space-between}.modes button{flex:1}main{height:calc(100dvh - 94px)}#panelToggle{display:block;padding:5px 8px;margin-left:auto}aside{position:absolute;right:0;top:94px;bottom:0;z-index:4;width:min(325px,88vw);box-shadow:-10px 0 30px #0007}aside.closed{display:none}.brand small{display:none}#legend{display:none}.controls select{max-width:125px}}
 </style>
-<header><h1>BRITANNIA <small>1066</small></h1><small>不列颠战略地图</small><div class="toolbar" id="modes"><button data-mode="terrain" class="selected">地形</button><button data-mode="political">政治</button><button data-mode="economy">经济</button><button data-mode="military">军事</button></div></header>
-<div id="layout"><div id="map"><canvas id="canvas"></canvas><div id="hoverTip"></div><div class="controls"><button id="minus">−</button><button id="plus">＋</button><button id="reset">全境</button><button id="here">我的位置</button><select id="rank"><option value="auto">自动层级</option><option value="kingdom">王国</option><option value="duchy">公国</option><option value="county">伯爵领</option></select></div><div class="compass">▲<br><small>北</small></div><div class="foot" id="coord">正在加载地图…</div><div class="legend" id="legend">地形 <span style="background:linear-gradient(90deg,#42664c,#97a875,#dcddd5)"></span></div></div><aside><div class="status" id="status">连接服务器…</div><input id="search" placeholder="搜索伯爵领、村庄…"><div id="resultList"></div><div id="info"><h2>不列颠群岛</h2><div class="subtitle">选择地图上的地区以查看头衔、领主、人口、金库及聚落。使用滚轮缩放，拖动地图探索。</div></div><h3>地图说明</h3><div class="hint">地势依据真实高程与原创游戏地理。政治边界、历史头衔和部分地名为游戏化近似；非测绘地图。</div></aside></div>
+</head>
+<body>
+<header><div class="brand"><h1>不列颠纪年</h1><small>BRITANNIA 1066</small></div><nav class="modes" id="modes" aria-label="地图图层"><button class="active" data-mode="satellite">卫星</button><button data-mode="terrain">地形</button><button data-mode="political">政治</button><button data-mode="economy">经济</button><button data-mode="military">军事</button></nav><div class="connection"><i class="dot" id="dot"></i><span id="status">连接中</span></div><button id="panelToggle">详情</button></header>
+<main><section id="map" aria-label="实时地图"><canvas id="canvas"></canvas><div class="controls"><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">+</button><button id="reset">全境</button><select id="rank" aria-label="政治层级"><option value="auto">自动层级</option><option value="kingdom">王国</option><option value="duchy">公国</option><option value="county">伯爵领</option></select></div><div class="compass"><div>▲<small>北</small></div></div><div id="tip"></div><div class="bottom"><div class="tag" id="coord">加载地图资源…</div><div class="tag" id="coverage">卫星地表准备中</div></div><div id="legend"><div class="key"><i class="r"></i>已渲染实际地表</div><div class="key"><i class="f"></i>其余为地形预览</div><div class="key"><i></i>领主府</div><div class="key"><i class="v"></i>聚落</div><div class="key"><i class="p"></i>在线玩家</div></div></section>
+<aside id="panel"><input id="search" placeholder="搜索领地、聚落、玩家" autocomplete="off"><div id="results"></div><div class="checkline"><label><input type="checkbox" id="placesOn" checked> 聚落</label><label><input type="checkbox" id="playersOn" checked> 玩家</label><label><input type="checkbox" id="labelsOn" checked> 地名</label></div><div id="info"><h2>不列颠群岛</h2><p class="muted">拖动地图探索，滚轮放大到方块级。点击地图上的领地、村庄或在线玩家查看详情。</p></div><div class="titleline"><h3>在线玩家 <span id="playerCount">—</span></h3></div><div id="playerList" class="muted">等待服务器数据</div><div class="state"><div class="muted" id="updateTime">尚未连接</div><div class="muted">卫星模式显示已读取区块的真实地表，未读取处为地理预览。玩家及领地信息每两秒刷新；地表增量更新。</div></div></aside></main>
 <script>
-const C=document.querySelector('#canvas'),ctx=C.getContext('2d'),$=id=>document.getElementById(id);let data=null,mode='terrain',scale=1,ox=0,oy=0,fit=1,drag=null,selected=null,hover=null,mask=null,terrain=null,layers=null,layerMode='',W=0,H=0,N=3072,rank='auto';
-function image(src){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src})}
-function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
-function hash(s){let n=0;for(const c of s)n=(n*31+c.charCodeAt(0))|0;return Math.abs(n)}
+'use strict';
+const $=id=>document.getElementById(id),C=$('canvas'),ctx=C.getContext('2d');
+let data=null,terrain=null,mask=null,N=3072,W=0,H=0,fit=1,scale=1,ox=0,oy=0,mode='satellite',rank='auto',layerKey='',layer=null,manifest={tileSize:128,overview:0,tiles:[]},overview=null,overviewWanted=0,overviewLoaded=0,selected=null,following=null,drag=null,hover=null,raf=0,ready=false;
 const palette=['#b87c70','#7195ac','#bda56b','#849271','#a18cac','#c0a095','#649a8a','#c1ac77','#8f7c9e','#a6a877','#83a3ae','#d29d7c'];
+const tileCache=new Map(),tileWanted=new Map(),tileFailed=new Map();
+function img(src){return new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=src})}
+async function json(path){const r=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error(r.status);return r.json()}
+function clamp(n,a,b){return Math.max(a,Math.min(b,n))}
+function hash(s){let n=0;for(const c of s)n=(n*31+c.charCodeAt(0))|0;return Math.abs(n)}
 function rgb(h){return [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]}
-function effective(){return rank==='auto'?(scale/fit<1.8?'kingdom':scale/fit<3.6?'duchy':'county'):rank}
+function ratio(){return data?N*scale/data.span:0}
+function zoomLevel(){return scale/fit}
+function effective(){return rank==='auto'?(zoomLevel()<1.8?'kingdom':zoomLevel()<3.6?'duchy':'county'):rank}
 function group(c){return effective()==='kingdom'?c.kingdomPolitical:effective()==='duchy'?c.duchyPolitical:c.id}
-function pos(x,z){return [(x-data.x0)*N/data.span,(z-data.z0)*N/data.span]}
-function canvasPoint(x,y){return [(x-ox)/scale,(y-oy)/scale]}
-function world(x,y){return [Math.round(data.x0+x*data.span/N),Math.round(data.z0+y*data.span/N)]}
-function resize(){const r=C.getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;C.width=W*d;C.height=H*d;ctx.setTransform(d,0,0,d,0,0);reset()}
-function reset(){fit=Math.min(W,H)/N;scale=fit;ox=(W-N*scale)/2;oy=(H-N*scale)/2;layerMode='';draw()}
-function zoom(f,x=W/2,y=H/2){const [px,py]=canvasPoint(x,y);scale=clamp(scale*f,fit*.7,fit*12);ox=x-px*scale;oy=y-py*scale;draw()}
-function buildLayer(){if(!data||!mask||!terrain)return;const key=mode+':'+effective()+':'+(mode==='economy'?data.counties.map(c=>c.score).join(','):mode==='military'?data.counties.map(c=>c.guards).join(','):'');if(key===layerMode)return;
-layerMode=key;const out=document.createElement('canvas');out.width=out.height=N;const x=out.getContext('2d');x.drawImage(terrain,0,0);const im=x.getImageData(0,0,N,N),a=im.data,ids=mask.data,cs=data.counties;
-let max=Math.max(1,...cs.map(c=>c.score)),min=Math.min(...cs.map(c=>c.score));
-const colors=cs.map(c=>mode==='political'?rgb(palette[hash(group(c))%palette.length]):mode==='economy'?[Math.round(155-104*(c.score-min)/Math.max(1,max-min)),Math.round(110+55*(c.score-min)/Math.max(1,max-min)),72]:mode==='military'?[Math.round(150+15*c.guards),Math.round(158-17*c.guards),Math.round(144-15*c.guards)]:null);
-const groups=cs.map(c=>mode==='political'?group(c):c.id);
-for(let y=0;y<N;y++)for(let xx=0;xx<N;xx++){let p=(y*N+xx)*4,i=ids[p]-1;if(i<0)continue;const color=colors[i];if(color){for(let j=0;j<3;j++)a[p+j]=a[p+j]*.35+color[j]*.65}
-const l=xx>0?ids[p-4]-1:i,u=y>0?ids[p-N*4]-1:i;
-if((l>=0&&groups[l]!==groups[i])||(u>=0&&groups[u]!==groups[i])){let k=mode==='terrain'?.74:.48;for(let j=0;j<3;j++)a[p+j]*=k;}
-}x.putImageData(im,0,0);layers=out;}
-function label(text,x,z,size=13,kind='plain'){let [px,py]=pos(x,z);px=ox+px*scale;py=oy+py*scale;if(px<0||py<0||px>W||py>H)return;ctx.font=(kind==='realm'?'600 ':'')+size+'px Georgia, Microsoft Yahei, serif';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='rgba(26,35,31,.88)';ctx.strokeText(text,px,py);ctx.fillStyle=kind==='realm'?'#f8e4ab':'#f7efe0';ctx.fillText(text,px,py)}
-function draw(){if(!data||!terrain||!mask)return;buildLayer();ctx.fillStyle='#2e5267';ctx.fillRect(0,0,W,H);ctx.imageSmoothingEnabled=true;ctx.drawImage(layers,ox,oy,N*scale,N*scale);
-let z=scale/fit,groups=new Map();if(z<2.0){for(const c of data.counties){let key=c.kingdomPolitical,v=groups.get(key)||{x:0,z:0,n:0,name:c.kingdomPoliticalName};v.x+=c.x;v.z+=c.z;v.n++;groups.set(key,v)}for(const v of groups.values())label(v.name,v.x/v.n,v.z/v.n,Math.min(18,13*z),'realm')}
-else if(z<3.4){for(const c of data.counties){let key=c.duchyPolitical,v=groups.get(key)||{x:0,z:0,n:0,name:c.duchyPoliticalName};v.x+=c.x;v.z+=c.z;v.n++;groups.set(key,v)}for(const v of groups.values())label(v.name,v.x/v.n,v.z/v.n,14,'realm')}
-else for(const c of data.counties)label(c.name.replace('伯爵领',''),c.x,c.z-90,13);
-for(const s of data.villages){if(!s.primary&&z<2.6)continue;let [x,y]=pos(s.x,s.z);x=ox+x*scale;y=oy+y*scale;if(x<0||y<0||x>W||y>H)continue;ctx.fillStyle=s.primary?'#edc984':'#f3ead7';ctx.strokeStyle='#202d27';ctx.lineWidth=1.4;ctx.beginPath();if(s.primary)ctx.rect(x-3,y-3,6,6);else ctx.arc(x,y,2.6,0,Math.PI*2);ctx.fill();ctx.stroke();if(z>5&&!s.primary)label(s.name,s.x,s.z+58,11)}
-if(z>=3)for(const l of data.lakes)label(l.name,l.x,l.z,12);
-for(const p of data.players){let [x,y]=pos(p.x,p.z);x=ox+x*scale;y=oy+y*scale;ctx.fillStyle='#fff';ctx.strokeStyle='#151b19';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill();ctx.stroke()}
-if(selected){let [x,y]=pos(selected.x,selected.z);ctx.strokeStyle='#ffe0a3';ctx.lineWidth=2;ctx.beginPath();ctx.arc(ox+x*scale,oy+y*scale,9,0,Math.PI*2);ctx.stroke()}
-$('coord').textContent='比例 '+Math.round(data.span/(N*scale)*100)/100+' 格/像素 · '+(hover?('X '+hover[0]+'   Z '+hover[1]):'滚轮缩放 / 拖动')+' · '+Math.round(z*100)+'%';}
-function stat(root,name,value){let d=document.createElement('div');d.className='stat';let a=document.createElement('span'),b=document.createElement('strong');a.textContent=name;b.textContent=value;d.append(a,b);root.append(d)}
-function focus(s){selected=s;const [x,y]=pos(s.x,s.z);scale=Math.max(scale,fit*3.5);ox=W/2-x*scale;oy=H/2-y*scale;details(s);draw()}
-function details(s){selected=s;const info=$('info');info.replaceChildren();let h=document.createElement('h2');h.textContent=s.name;info.append(h);let c=s.county?data.counties.find(c=>c.id===s.county):s;let sub=document.createElement('div');sub.className='subtitle';sub.textContent=c.kingdomName+' · '+c.duchyName+' · '+c.name;info.append(sub);
-stat(info,'领主 / 村长',s.owner||c.owner);stat(info,'人口',s.pop);stat(info,'粮食',s.food);if(s.county){stat(info,'住房容量',s.housing);stat(info,'评价',s.evaluation)}else{stat(info,'金库',c.gold+' 金币');stat(info,'卫兵',c.guards)}
-stat(info,'游戏坐标',s.x+', '+s.z);let h3=document.createElement('h3');h3.textContent='当地聚落';info.append(h3);for(const v of data.villages.filter(v=>v.county===c.id)){let e=document.createElement('div');e.className='vill';e.textContent=(v.primary?'◆ ':'• ')+v.name+' · '+v.pop+' 人';e.onclick=()=>focus(v);info.append(e)}}
-function hoverPlace(x,y){if(!data||!mask)return null;const [px,py]=canvasPoint(x,y);if(px<0||py<0||px>=N||py>=N)return null;const z=scale/fit;let best=null,dist=64;for(const v of data.villages){if(!v.primary&&z<2.6)continue;const [a,b]=pos(v.x,v.z);const d=(ox+a*scale-x)**2+(oy+b*scale-y)**2;if(d<dist){best=v;dist=d}}return best||data.counties[mask.data[(Math.floor(py)*N+Math.floor(px))*4]-1]||null;}
-function tooltip(x,y){let t=$('hoverTip'),s=hoverPlace(x,y);if(!s||drag){t.style.display='none';return}const c=s.county?data.counties.find(c=>c.id===s.county):s;t.replaceChildren();let title=document.createElement('strong');title.textContent=s.name;t.append(title);for(const line of [c.kingdomName+' · '+c.duchyName,'领主 / 村长：'+s.owner,'人口 '+s.pop+'  ·  粮食 '+s.food,s.county?'评价：'+s.evaluation:'金库 '+c.gold+' · 卫兵 '+c.guards]){let text=document.createElement('span');text.textContent=line;t.append(text)}t.style.display='block';t.style.left=Math.max(5,Math.min(W-t.offsetWidth-5,x+15))+'px';t.style.top=Math.max(5,Math.min(H-t.offsetHeight-5,y+16))+'px';}
-function pick(x,y){const [px,py]=canvasPoint(x,y);if(px<0||py<0||px>=N||py>=N)return;let [wx,wz]=world(px,py);let nearest=data.villages.reduce((a,b)=>Math.hypot(b.x-wx,b.z-wz)<Math.hypot(a.x-wx,a.z-wz)?b:a,data.villages[0]);if(nearest&&Math.hypot(nearest.x-wx,nearest.z-wz)<8/scale*data.span/N){details(nearest);draw();return}let id=mask.data[(Math.floor(py)*N+Math.floor(px))*4];if(id){details(data.counties[id-1]);draw()}}
-C.addEventListener('wheel',e=>{e.preventDefault();const r=C.getBoundingClientRect();zoom(e.deltaY<0?1.2:1/1.2,e.clientX-r.left,e.clientY-r.top)},{passive:false});
-C.addEventListener('pointerdown',e=>{$('hoverTip').style.display='none';drag={x:e.offsetX,y:e.offsetY,ox,oy,moved:false};C.setPointerCapture(e.pointerId)});
-C.addEventListener('pointermove',e=>{if(!data)return;hover=world(...canvasPoint(e.offsetX,e.offsetY));if(drag){ox=drag.ox+e.offsetX-drag.x;oy=drag.oy+e.offsetY-drag.y;if(Math.hypot(e.offsetX-drag.x,e.offsetY-drag.y)>4)drag.moved=true}draw();tooltip(e.offsetX,e.offsetY)});
-C.addEventListener('pointerleave',()=>{$('hoverTip').style.display='none';hover=null});
-C.addEventListener('pointerup',e=>{if(drag&&!drag.moved)pick(e.offsetX,e.offsetY);drag=null;tooltip(e.offsetX,e.offsetY)});C.addEventListener('pointercancel',()=>drag=null);
-$('plus').onclick=()=>zoom(1.3);$('minus').onclick=()=>zoom(1/1.3);$('reset').onclick=reset;$('here').onclick=()=>{if(data.players.length)focus({...data.players[0],county:null,pop:'—',food:'—',owner:'玩家',guards:'—',gold:'—',kingdomName:'当前位置',duchyName:''});};
-$('rank').onchange=e=>{rank=e.target.value;layerMode='';draw()};
-$('modes').onclick=e=>{const m=e.target.dataset.mode;if(!m)return;mode=m;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('selected',b.dataset.mode===m));const legend=$('legend');legend.textContent={terrain:'地势 / 森林 / 水域',political:'不同颜色表示不同领地',economy:'较低经济 → 较高经济',military:'低卫兵数 → 高卫兵数'}[m];draw()};
-$('search').oninput=e=>{const term=e.target.value.trim(),list=$('resultList');list.replaceChildren();if(!term)return;for(const v of [...data.counties,...data.villages].filter(v=>v.name.includes(term)||v.id.includes(term)).slice(0,12)){const a=document.createElement('div');a.className='result';a.textContent=v.name;a.onclick=()=>{focus(v);list.replaceChildren();$('search').value=v.name};list.append(a)}};
-async function update(){try{data=await (await fetch('/state.json',{cache:'no-store'})).json();$('status').textContent='在线 · '+data.counties.length+' 伯爵领 · '+data.villages.length+' 聚落';if(selected){const s=[...data.counties,...data.villages].find(s=>s.id===selected.id);if(s)details(s)}draw()}catch(e){$('status').textContent='服务器未连接，尝试重连…'}}
-(async()=>{try{const [t,m]=await Promise.all([image('/terrain.png'),image('/counties.png')]);terrain=t;N=t.width;const canvas=document.createElement('canvas');canvas.width=canvas.height=N;const x=canvas.getContext('2d',{willReadFrequently:true});x.drawImage(m,0,0);mask=x.getImageData(0,0,N,N);await update();resize();window.addEventListener('resize',resize);setInterval(update,5000)}catch(e){$('status').textContent='地图资源加载失败';}})();
-</script></html>
+function point(x,z){return [ox+(x-data.x0)*ratio(),oy+(z-data.z0)*ratio()]}
+function world(x,y){return [Math.floor(data.x0+(x-ox)/ratio()),Math.floor(data.z0+(y-oy)/ratio())]}
+function visible(x,y,pad=0){return x>=-pad&&y>=-pad&&x<=W+pad&&y<=H+pad}
+function requestDraw(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()})}
+function resize(){const r=C.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2),oldW=W,oldH=H;const center=ready&&oldW&&oldH?world(oldW/2,oldH/2):null;W=r.width;H=r.height;C.width=Math.round(W*d);C.height=Math.round(H*d);ctx.setTransform(d,0,0,d,0,0);fit=Math.max(.01,Math.min(W,H)/N);if(center){scale=clamp(scale,fit*.75,maxScale());centerOn(center[0],center[1])}else reset();requestDraw()}
+function maxScale(){return data?6*data.span/N:fit*12}
+function bound(){const size=N*scale;ox=clamp(ox,Math.min(25-size,(W-size)/2),Math.max(W-25,(W-size)/2));oy=clamp(oy,Math.min(25-size,(H-size)/2),Math.max(H-25,(H-size)/2))}
+function reset(){following=null;scale=fit;ox=(W-N*scale)/2;oy=(H-N*scale)/2;bound();requestDraw()}
+function zoom(f,x=W/2,y=H/2){if(!ready)return;following=null;const prev=scale;scale=clamp(scale*f,fit*.75,maxScale());ox=x-(x-ox)*scale/prev;oy=y-(y-oy)*scale/prev;bound();requestDraw()}
+function centerOn(x,z){const p=point(x,z);ox+=W/2-p[0];oy+=H/2-p[1];bound()}
+function buildLayer(){
+ if(mode==='satellite'){layer=terrain;return}
+ const key=mode+':'+effective()+':'+data.counties.map(c=>mode==='political'?group(c):mode==='economy'?c.score:mode==='military'?c.guards:'').join(',');
+ if(layerKey===key&&layer)return;layerKey=key;
+ const out=document.createElement('canvas');out.width=out.height=N;const x=out.getContext('2d',{willReadFrequently:true});x.drawImage(terrain,0,0);
+ const im=x.getImageData(0,0,N,N),a=im.data,ids=mask.data,cs=data.counties,max=Math.max(1,...cs.map(c=>c.score)),min=Math.min(...cs.map(c=>c.score));
+ const colors=cs.map(c=>mode==='political'?rgb(palette[hash(group(c))%palette.length]):mode==='economy'?[Math.round(155-104*(c.score-min)/Math.max(1,max-min)),Math.round(110+55*(c.score-min)/Math.max(1,max-min)),72]:mode==='military'?[150+15*c.guards,158-17*c.guards,144-15*c.guards]:null);
+ const groups=cs.map(c=>mode==='political'?group(c):c.id);
+ for(let y=0;y<N;y++)for(let xx=0;xx<N;xx++){
+  const p=(y*N+xx)*4,i=ids[p]-1;if(i<0||i>=cs.length)continue;const color=colors[i];if(color)for(let j=0;j<3;j++)a[p+j]=a[p+j]*.35+clamp(color[j],0,255)*.65;
+  const l=xx>0?ids[p-4]-1:i,u=y>0?ids[p-N*4]-1:i;
+  if((l>=0&&groups[l]!==groups[i])||(u>=0&&groups[u]!==groups[i]))for(let j=0;j<3;j++)a[p+j]*=mode==='terrain'?.74:.48;
+ }
+ x.putImageData(im,0,0);layer=out;
+}
+function requestTile(tx,tz,rev){
+ const key=tx+'_'+tz,existing=tileCache.get(key);
+ if(existing&&existing.rev===rev){tileCache.delete(key);tileCache.set(key,existing);return existing.image}
+ if(tileWanted.get(key)!==rev&&tileWanted.size<48&&(tileFailed.get(key)||0)<Date.now()){
+  tileWanted.set(key,rev);
+  img('/tiles/'+key+'.png?v='+rev).then(image=>{if(tileWanted.get(key)!==rev)return;tileCache.delete(key);tileCache.set(key,{rev,image});while(tileCache.size>256)tileCache.delete(tileCache.keys().next().value);requestDraw()}).catch(()=>{tileFailed.set(key,Date.now()+5000)}).finally(()=>{if(tileWanted.get(key)===rev)tileWanted.delete(key);requestDraw()});
+ }
+ return existing?.image||null;
+}
+function drawSatellite(){
+ if(overview){ctx.imageSmoothingEnabled=false;ctx.drawImage(overview,ox,oy,N*scale,N*scale)}
+ const px=ratio();if(px<.40)return;const size=manifest.tileSize,side=size*px;
+ ctx.imageSmoothingEnabled=false;
+ // Only request tiles intersecting the current viewport; coarser zooms use one overview image.
+ const candidates=[];
+ for(const [tx,tz,rev] of manifest.tiles){const [x,y]=point(tx*size,tz*size);if(x+side<0||y+side<0||x>W||y>H)continue;candidates.push({tx,tz,rev,x,y})}
+ candidates.sort((a,b)=>Math.hypot(a.x+side/2-W/2,a.y+side/2-H/2)-Math.hypot(b.x+side/2-W/2,b.y+side/2-H/2));
+ ctx.save();ctx.beginPath();ctx.rect(ox,oy,N*scale,N*scale);ctx.clip();
+ for(const t of candidates.slice(0,256)){const image=requestTile(t.tx,t.tz,t.rev);if(image)ctx.drawImage(image,t.x,t.y,side,side)}
+ ctx.restore();
+}
+const labelRects=[];
+function label(text,x,y,size=12,kind='normal'){
+ if(!visible(x,y)||!text)return;ctx.font=(kind==='realm'||kind==='player'?'600 ':'')+size+'px system-ui, sans-serif';const ww=ctx.measureText(text).width;
+ const rect=[x-ww/2-4,y-size-2,x+ww/2+4,y+3];if(labelRects.some(r=>rect[0]<r[2]&&rect[2]>r[0]&&rect[1]<r[3]&&rect[3]>r[1]))return;labelRects.push(rect);
+ ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#172321e6';ctx.strokeText(text,x,y);ctx.fillStyle=kind==='realm'?'#f8e4ab':kind==='player'?'#b9e8ff':'#f7efe0';ctx.fillText(text,x,y)
+}
+function shownVillage(v){return $('placesOn').checked&&(v.primary||zoomLevel()>=2.6)}
+function draw(){
+ if(!ready||!data)return;buildLayer();ctx.fillStyle='#304f61';ctx.fillRect(0,0,W,H);ctx.imageSmoothingEnabled=mode!=='satellite'||ratio()<.40;ctx.drawImage(layer,ox,oy,N*scale,N*scale);if(mode==='satellite')drawSatellite();labelRects.length=0;
+ if($('labelsOn').checked&&ratio()<.65){
+  const groups=new Map(),z=zoomLevel(),r=effective();
+  for(const c of data.counties){const k=r==='county'?c.id:r==='duchy'?c.duchyPolitical:c.kingdomPolitical;const v=groups.get(k)||{x:0,z:0,n:0,name:r==='county'?c.name:r==='duchy'?c.duchyPoliticalName:c.kingdomPoliticalName};v.x+=c.x;v.z+=c.z;v.n++;groups.set(k,v)}
+  for(const v of groups.values()){const [x,y]=point(v.x/v.n,v.z/v.n);label(v.name,x,y-12,z<2?13:14,'realm')}
+  if(z>3)for(const l of data.lakes){const [x,y]=point(l.x,l.z);label(l.name,x,y,11)}
+ }
+ for(const v of data.villages){
+  if(!shownVillage(v))continue;const [x,y]=point(v.x,v.z);if(!visible(x,y,8))continue;ctx.fillStyle=v.primary?'#efcd86':'#efece0';ctx.strokeStyle='#1b2823';ctx.lineWidth=1.5;ctx.beginPath();if(v.primary)ctx.rect(x-4,y-4,8,8);else ctx.arc(x,y,3,0,Math.PI*2);ctx.fill();ctx.stroke();if($('labelsOn').checked&&zoomLevel()>5)label(v.name,x,y+17,11)
+ }
+ if($('playersOn').checked)for(const p of data.players){
+  const [x,y]=point(p.x,p.z);if(!visible(x,y,12))continue;ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fillStyle='#a6e1ff';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#163a4b';ctx.stroke();if($('labelsOn').checked)label(p.name,x,y-11,12,'player')
+ }
+ const s=selected&&get(selected);if(s){const [x,y]=point(s.x,s.z);ctx.strokeStyle='#ffe0a3';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,12,0,Math.PI*2);ctx.stroke()}
+ const precision=ratio()>=1?ratio().toFixed(1)+' 像素/格':(1/ratio()).toFixed(1)+' 格/像素';
+ $('coord').textContent=(hover?'X '+hover[0]+'  ·  Z '+hover[1]+'   |   ':'')+precision;
+ $('coverage').textContent=mode==='satellite'?(manifest.tiles.length?'实际地表 · '+manifest.tiles.length+' 个分块已缓存'+(ratio()<.4?' · 放大看方块':''):'等待已加载区块渲染；目前为地形预览'):'战略图层 · '+({terrain:'地形',political:'政治',economy:'经济',military:'军事'}[mode]);
+}
+function get(k){return k.kind==='player'?data.players.find(p=>p.name===k.id):k.kind==='village'?data.villages.find(v=>v.id===k.id):data.counties.find(c=>c.id===k.id)}
+function key(kind,s){return {kind,id:kind==='player'?s.name:s.id}}
+function elem(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
+function stat(root,name,value){const d=elem('div',undefined,'line');d.append(elem('span',name),elem('strong',String(value??'—')));root.append(d)}
+function listItem(name,subtitle,click){const e=elem('button',undefined,'item');e.type='button';e.append(elem('span',name),elem('small',subtitle));e.onclick=click;return e}
+function countyAt(x,z){const p=Math.floor((x-data.x0)*N/data.span),q=Math.floor((z-data.z0)*N/data.span);return p>=0&&q>=0&&p<N&&q<N?data.counties[mask.data[(q*N+p)*4]-1]:null}
+function details(){
+ const info=$('info'),s=selected&&get(selected);if(!s){info.replaceChildren(elem('h2','不列颠群岛'),elem('p','点击领地、聚落或玩家查看详情。','muted'));return}
+ info.replaceChildren(elem('h2',s.name));
+ if(selected.kind==='player'){
+  stat(info,'主头衔',s.title);const c=countyAt(s.x,s.z);stat(info,'所在领地',c?.name||'海域 / 境外');stat(info,'坐标',s.x+', '+s.z);
+  const b=elem('button',following===s.name?'停止跟随':'跟随玩家','follow');b.onclick=()=>{following=following===s.name?null:s.name;if(following)centerOn(s.x,s.z);details();requestDraw()};info.append(b);return
+ }
+ const village=selected.kind==='village',c=village?data.counties.find(c=>c.id===s.county):s;if(!c)return;
+ info.append(elem('p',c.kingdomName+' · '+c.duchyName+' · '+c.name,'muted'));
+ stat(info,village?'村长 / 领主':'领主',s.owner);stat(info,'人口',s.pop);stat(info,'粮食',s.food);if(village){stat(info,'床位',s.housing);stat(info,'评价',s.evaluation)}else{stat(info,'金库',c.gold+' 金币');stat(info,'卫兵',c.guards);stat(info,'公国统治者',c.duchyPoliticalOwner);stat(info,'王国统治者',c.kingdomPoliticalOwner)}
+ stat(info,'坐标',s.x+', '+s.z);
+ const b=elem('button','放大至方块级','follow');b.onclick=()=>focus(selected,true);info.append(b);
+ if(!village){info.append(elem('h3','当地聚落'));for(const v of data.villages.filter(v=>v.county===c.id))info.append(listItem((v.primary?'◆ ':'· ')+v.name,v.pop+' 人',()=>focus(key('village',v),true)))}
+}
+function focus(k,close=false){
+ const s=get(k);if(!s)return;selected=k;following=null;scale=Math.max(scale,close?data.span/N:fit*3.5);centerOn(s.x,s.z);details();requestDraw()
+}
+function pick(x,y){
+ if(!data)return null;let best=null,dist=11**2;
+ if($('playersOn').checked)for(const p of data.players){const a=point(p.x,p.z),d=(a[0]-x)**2+(a[1]-y)**2;if(d<dist){best=key('player',p);dist=d}}
+ if(best)return best;
+ dist=9**2;for(const s of data.villages){if(!shownVillage(s))continue;const a=point(s.x,s.z),d=(a[0]-x)**2+(a[1]-y)**2;if(d<dist){best=key('village',s);dist=d}}
+ if(best)return best;const c=countyAt(...world(x,y));return c?key('county',c):null
+}
+function tooltip(x,y){
+ const tip=$('tip'),k=pick(x,y),s=k&&get(k);if(!s||drag){tip.style.display='none';return}
+ tip.replaceChildren(elem('b',s.name),elem('span',k.kind==='player'?(s.title||'在线玩家')+'\nX '+s.x+' · Z '+s.z:'领主 / 村长：'+s.owner+'\n人口 '+s.pop+' · 粮食 '+s.food));
+ tip.style.display='block';tip.style.left=clamp(x+14,5,W-tip.offsetWidth-5)+'px';tip.style.top=clamp(y+14,5,H-tip.offsetHeight-5)+'px'
+}
+function eventPoint(e){const r=C.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
+C.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY<0?1.24:1/1.24,...eventPoint(e))},{passive:false});
+C.addEventListener('pointerdown',e=>{if(!ready)return;const [x,y]=eventPoint(e);$('tip').style.display='none';drag={x,y,ox,oy,moved:false};C.classList.add('drag');C.setPointerCapture(e.pointerId)});
+C.addEventListener('pointermove',e=>{if(!ready)return;const [x,y]=eventPoint(e);if(drag){if(Math.hypot(x-drag.x,y-drag.y)>4){drag.moved=true;following=null}ox=drag.ox+x-drag.x;oy=drag.oy+y-drag.y;bound()}hover=world(x,y);requestDraw();tooltip(x,y)});
+C.addEventListener('pointerleave',()=>{$('tip').style.display='none';hover=null;requestDraw()});
+C.addEventListener('pointerup',e=>{if(!ready)return;const [x,y]=eventPoint(e);if(drag&&!drag.moved){selected=pick(x,y);following=null;details();$('panel').classList.remove('closed')}drag=null;C.classList.remove('drag');requestDraw();tooltip(x,y)});
+C.addEventListener('pointercancel',()=>{drag=null;C.classList.remove('drag')});
+$('plus').onclick=()=>zoom(1.35);$('minus').onclick=()=>zoom(1/1.35);$('reset').onclick=()=>{reset();details()};$('rank').onchange=e=>{rank=e.target.value;layerKey='';requestDraw()};
+$('panelToggle').onclick=()=>$('panel').classList.toggle('closed');
+$('modes').onclick=e=>{const m=e.target.dataset.mode;if(!m)return;mode=m;layerKey='';document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));requestDraw()};
+for(const id of ['placesOn','playersOn','labelsOn'])$(id).onchange=requestDraw;
+function search(){
+ const term=$('search').value.trim().toLowerCase(),list=$('results');list.replaceChildren();if(!data||!term)return;
+ const all=[...data.counties.map(s=>['county',s]),...data.villages.map(s=>['village',s]),...data.players.map(s=>['player',s])];
+ for(const [kind,s] of all.filter(([k,s])=>s.name.toLowerCase().includes(term)||(s.id||'').toLowerCase().includes(term)).slice(0,18))list.append(listItem(s.name,kind==='player'?'玩家':kind==='village'?'聚落':'领地',()=>{focus(key(kind,s),kind!=='county');list.replaceChildren();$('search').value=s.name}))
+}
+$('search').oninput=search;
+function playerList(){
+ const list=$('playerList');list.replaceChildren();$('playerCount').textContent='('+data.players.length+')';
+ if(!data.players.length){list.textContent='暂无显示的在线玩家';return}
+ for(const p of data.players)list.append(listItem('● '+p.name,following===p.name?'跟随中':'定位',()=>focus(key('player',p),true)))
+}
+function connection(online){$('dot').classList.toggle('live',online);$('status').textContent=online?'实时在线':'连接中断 · 重试'}
+async function update(){
+ try{
+  const next=await json('/state.json');if(!Array.isArray(next.counties)||!Array.isArray(next.villages)||!Array.isArray(next.players))throw Error('state');
+  data=next;connection(true);$('updateTime').textContent='领地及玩家数据更新：'+new Date(data.updated||Date.now()).toLocaleTimeString();
+  if(following){const p=data.players.find(p=>p.name===following);if(p)centerOn(p.x,p.z);else following=null}
+  playerList();if(selected)details();requestDraw();
+ }catch(e){connection(false)}
+}
+async function scan(){
+ try{const next=await json('/satellite.json');if(!Array.isArray(next.tiles)||next.tileSize!==128)return;manifest=next;
+  if(next.overview&&overviewLoaded!==next.overview&&overviewWanted!==next.overview){
+   overviewWanted=next.overview;const wanted=next.overview;
+   img('/satellite-overview.png?v='+wanted).then(image=>{if(overviewWanted===wanted){overview=image;overviewLoaded=wanted;requestDraw()}}).catch(()=>{}).finally(()=>{if(overviewWanted===wanted)overviewWanted=0})
+  }
+  requestDraw()
+ }catch(e){/* keep last known satellite imagery */}
+}
+async function poll(fn,ms){while(true){await fn();await new Promise(ok=>setTimeout(ok,ms))}}
+(async()=>{try{
+ const [t,m]=await Promise.all([img('/terrain.png'),img('/counties.png')]);terrain=t;N=t.width;
+ const cv=document.createElement('canvas');cv.width=cv.height=N;const x=cv.getContext('2d',{willReadFrequently:true});x.drawImage(m,0,0);mask=x.getImageData(0,0,N,N);
+ await update();if(!data){while(!data){await new Promise(ok=>setTimeout(ok,2000));await update()}}
+ ready=true;resize();if(innerWidth<=640)$('panel').classList.add('closed');addEventListener('resize',resize);poll(update,2000);poll(scan,5000)
+ }catch(e){$('status').textContent='地图资源加载失败';$('coverage').textContent='刷新网页重试'}}
+)();
+</script>
+</body>
+</html>

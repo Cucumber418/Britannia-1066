@@ -54,7 +54,7 @@ final class RealmClient {
                 ctx.client().execute(()->{
                     try{
                         switch(str(msg,"type")){
-                            case "ack" -> ready=num(msg,"protocol")==13;
+                            case "ack" -> ready=num(msg,"protocol")==14;
                             case "hud" -> hud=msg;
                             case "menu" -> {
                                 if(ctx.client().currentScreen instanceof RealmScreen s&&s.same(msg))s.update(msg);
@@ -74,7 +74,7 @@ final class RealmClient {
         KeyBinding key=overviewKey=KeyBindingHelper.registerKeyBinding(new KeyBinding("key.britannia_atlas.realm_overview",InputUtil.Type.KEYSYM,GLFW.GLFW_KEY_O,"category.britannia_atlas"));
         ClientTickEvents.END_CLIENT_TICK.register(client->{
             if(client.player==null)return;
-            if(!ready&&++ticks%15==0&&ClientPlayNetworking.canSend(REQ))send(new byte[]{0,13});
+            if(!ready&&++ticks%15==0&&ClientPlayNetworking.canSend(REQ))send(new byte[]{0,14});
             while(key.wasPressed()){if(ready&&client.currentScreen==null)send(new byte[]{3});}
         });
         HudRenderCallback.EVENT.register((context,tickCounter)->renderHud(context));

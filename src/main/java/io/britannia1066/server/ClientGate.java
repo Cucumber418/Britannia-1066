@@ -17,7 +17,7 @@ import java.util.zip.GZIPOutputStream;
 /** Mandatory, versioned mod handshake and server-owned menu action transport. */
 final class ClientGate implements Listener {
     static final String OUT="britannia:ui", IN="britannia:ui_request";
-    static final int PROTOCOL=13;
+    static final int PROTOCOL=14;
     private final BritanniaPlugin plugin;
     private final Set<UUID> pending=new HashSet<>(),ready=new HashSet<>();
     private final Map<UUID,Long> lastAction=new HashMap<>();
@@ -32,7 +32,7 @@ final class ClientGate implements Listener {
     boolean ready(Player p){return ready.contains(p.getUniqueId());}
     void join(Player p){
         UUID id=p.getUniqueId();if(ready(p)||!pending.add(id))return;
-        p.sendMessage("§6Britannia 1066 · 正在验证 v0.13 客户端模组…");
+        p.sendMessage("§6Britannia 1066 · 正在验证 v0.14 客户端模组…");
         Bukkit.getScheduler().runTaskLater(plugin,()->{
             if(p.isOnline()&&!ready(p)){
                 pending.remove(id);p.kickPlayer("§6Britannia 1066\n§f必须安装对应版本的 Britannia 1066 客户端模组。\n§7Minecraft 1.21.4 + Fabric + Fabric API\n§7请使用新版游玩包提供的客户端 JAR。");
@@ -44,7 +44,7 @@ final class ClientGate implements Listener {
         ByteBuffer b=ByteBuffer.wrap(bytes);int opcode=Byte.toUnsignedInt(b.get());
         if(opcode==0&&bytes.length==2){
             if(!pending.contains(p.getUniqueId())&&!ready(p))return;
-            if(Byte.toUnsignedInt(b.get())!=PROTOCOL){p.kickPlayer("§cBritannia 模组版本不匹配，请安装 v0.13.0。");return;}
+            if(Byte.toUnsignedInt(b.get())!=PROTOCOL){p.kickPlayer("§cBritannia 模组版本不匹配，请安装 v0.14.0。");return;}
             if(!p.getListeningPluginChannels().contains(OUT)||!p.getListeningPluginChannels().contains(StrategyAtlasServer.CHANNEL))return;
             JsonObject ack=new JsonObject();ack.addProperty("type","ack");ack.addProperty("protocol",PROTOCOL);
             if(!send(p,ack))return;

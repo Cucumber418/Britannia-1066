@@ -7,7 +7,7 @@ public final class HelpPages {
     private HelpPages(){}
     public static final List<String> PAGES=List.of(
         "§6§l不列颠纪年\n§8冒险者手册\n§0\n2  入门与地图\n3  角色与任务\n4  村庄总览\n5  建村与接管\n6  财政\n7  头衔与册封\n8  内阁\n9–10  城堡与卫兵\n11  管理与规则",
-        "§6入门与地图§0\n/realm help\n打开本手册。\n/realm panel 领地总览\n/helper\n领取或更新手册。\n/realm where\n查看当前位置与领主。\n/realm map\n打开战略地图。\n/realm atlas\n浏览器高清地图。\n/realm list\n查看全部伯爵领ID。",
+        "§6入门与地图§0\n/realm help\n打开本手册。\n/realm panel 领地总览\n/helper\n领取或更新手册。\n/realm where\n查看当前位置与领主。\n/realm map\n打开战略地图。\n/realm atlas / satellite\n打开实时卫星地图网页。\n/realm list\n查看全部伯爵领ID。",
         "§6角色与任务§0\n/realm origin [ID]\n仅新角色选择出生地。\n/realm profile\n查看金币威望和头衔。\n/realm primary [ID]\n选择实际持有的主头衔。\n/realm quest accept\n宫廷附近领取委托。\n/realm quest turnin\n携带16个小麦，回宫廷交付。\n右键NPC可打开对话。",
         "§6村庄总览§0\n/realm villages\n列出当地村庄及坐标。\n/realm village [村ID]\n打开村庄面板。\n右键公告栏：人口、住房、粮食、名册。\n管理者可指派建筑空缺岗位、提交施工订单。饱食靠吃饭、体力靠床铺。卫兵营地切换政策；伐木营地领取魔棒。/realm villagefriend <玩家> 切换友好。",
         "§6建村与接管§0\n/realm found <村名>\n新建与接管均消耗一张拓殖特许令。\n初始两张，首次使用免费；死亡不补充。右键令牌查看材料与条件。\n需离其他村庄至少150格。\n/realm claim\n在NPC乡村接管；首次免费，此后100金币，至少50声望。\n冒险者最多持有2村。",

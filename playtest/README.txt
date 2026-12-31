@@ -1,12 +1,12 @@
 BRITANNIA 1066 / 不列颠1066
-v0.13.0 本地测试服（Windows、macOS、Linux）
+v0.14.0 本地测试服（Windows、macOS、Linux）
 
 快速开始
 1. 先安装 Java 21（https://adoptium.net/temurin/releases/?version=21）。
    Minecraft 客户端须为正版 Java Edition 1.21.4。
 2. 将本 ZIP 完整解压到一个全新的文件夹。本版存档格式改变，必须使用全新目录，无需继承旧存档。
    客户端必须安装 Fabric Loader（游戏版本 1.21.4，Loader 0.16.10 或兼容版本），
-   Fabric API 1.21.4 及 britannia1066-client-0.13.0.jar。
+   Fabric API 1.21.4 及 britannia1066-client-0.14.0.jar。
    Fabric 安装器：https://fabricmc.net/use/installer/
    Fabric API：https://modrinth.com/mod/fabric-api/versions?g=1.21.4
    将客户端 JAR 和 Fabric API 放入 Minecraft 的 mods 文件夹，启动 Fabric 配置。
@@ -20,6 +20,9 @@ v0.13.0 本地测试服（Windows、macOS、Linux）
    只有这样才会写入 eula=true，未同意不会启动服务器。
 5. 看到控制台的 Done 后打开装好统一模组的 Fabric 1.21.4 -> 多人游戏 -> 直接连接：
       127.0.0.1:25565
+5a. 实时卫星地图：服务器运行时，在任意浏览器打开 http://127.0.0.1:25566/
+    或游戏内 /realm atlas、/realm satellite 点击网页链接。在线玩家及领地每两秒更新；真实区块逐步渲染，未探索处仍显示预览地形。
+    多人联网需管理员设置 atlas-bind 和 atlas-public-url（详见插件 config.yml）；网页只读且无登录认证，默认仅本机。
 6. 关闭服务器前，在服务端窗口输入 stop 并回车；不要直接强制结束进程。
 
 默认仅监听本机 127.0.0.1，不会自动开放公网或修改防火墙。

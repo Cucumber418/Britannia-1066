@@ -281,6 +281,30 @@ public final class CoreTests {
         check(loaded.deposit(a,c,1).ok()&&loaded.profile(a).coins()==oldWallet-1&&loaded.villages().treasury(c).balance()==oldBalance+100,"deposit transfers exact sum without tax");
         check(!loaded.deposit(b,c,1).ok()&&!loaded.deposit(a,c,Integer.MAX_VALUE).ok(),"deposit access and balance checks");
         Files.deleteIfExists(temp);Files.deleteIfExists(temp.getParent());
+        satelliteChecks();
         System.out.println("PASS: "+checks+" checks");
+    }
+    private static void satelliteChecks()throws Exception{
+        Path tmp=Files.createTempDirectory("britannia-satellite-test");
+        try{
+            check(SatelliteTiles.tile(-1,-8).equals(new SatelliteTiles.Cell(-1,-1))&&SatelliteTiles.offset(-1)==112&&SatelliteTiles.offset(-8)==0,"negative chunk tile coordinates");
+            check(!SatelliteTiles.inBounds(1000,1000)&&SatelliteTiles.inBounds(-40,-40),"atlas extent");
+            String[] colors=new String[256];Arrays.fill(colors,"GRASS_BLOCK");int[] height=new int[256];Arrays.fill(height,65);
+            int[] grass=SatelliteTiles.raster(colors,height);colors[0]="COBBLESTONE";colors[1]="WATER";colors[2]="OAK_LEAVES";height[0]=70;
+            int[] built=SatelliteTiles.raster(colors,height);
+            check(grass[0]!=built[0]&&built[1]!=built[2]&&(built[0]>>>24)==255,"material rendering and relief");
+            SatelliteTiles tiles=new SatelliteTiles(tmp);var chunk=new SatelliteTiles.Cell(-1,-1);var key=SatelliteTiles.tile(-1,-1);
+            tiles.update(Map.of(chunk,grass));
+            var image=javax.imageio.ImageIO.read(tiles.path(key).toFile());
+            check(image.getRGB(112,112)==grass[0]&&image.getRGB(0,0)==0,"exact block pixel and transparent unexplored chunk");
+            byte[] manifest=tiles.manifest().clone();tiles.update(Map.of(chunk,grass));check(Arrays.equals(manifest,tiles.manifest()),"unchanged tile keeps revision");
+            tiles.update(Map.of(chunk,built));image=javax.imageio.ImageIO.read(tiles.path(key).toFile());
+            check(image.getRGB(112,112)==built[0]&&!Arrays.equals(manifest,tiles.manifest()),"construction updates real tile");
+            check(Files.isRegularFile(tiles.overviewPath()),"overview PNG published");
+            var reopened=new SatelliteTiles(tmp);check(new String(reopened.manifest(),java.nio.charset.StandardCharsets.UTF_8).contains("[-1,-1,")&&javax.imageio.ImageIO.read(reopened.path(key).toFile()).getRGB(112,112)==built[0],"persistent satellite cache");
+            reopened.update(Map.of(new SatelliteTiles.Cell(-2,-2),grass));
+            image=javax.imageio.ImageIO.read(reopened.path(key).toFile());check(image.getRGB(96,96)==grass[0]&&image.getRGB(112,112)==built[0],"adjacent chunks merge without erasing previously mapped terrain");
+            reopened.update(Map.of(chunk,grass));check(javax.imageio.ImageIO.read(reopened.path(key).toFile()).getRGB(112,112)==grass[0],"demolition updates surface");
+        }finally{try(var files=Files.walk(tmp)){for(Path p:files.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(p);}}
     }
 }

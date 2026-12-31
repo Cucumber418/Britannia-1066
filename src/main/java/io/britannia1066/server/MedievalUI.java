@@ -498,7 +498,7 @@ public final class MedievalUI implements Listener {
         button(m,26,Material.SUNFLOWER,"§6全境","reset");button(m,35,Material.ENDER_EYE,"§e当前位置","here");
         button(m,43,Material.FILLED_MAP,"§6查看手持高清地图","detail","§7关闭面板并选中第9格；仍可正常切换物品");
         button(m,44,Material.OAK_SIGN,newborn(p)?"§a选择出身":"§e附近聚落",newborn(p)?"birth":"village");
-        button(m,52,Material.SPYGLASS,"§6打开高清战略地图","strategy","§7浏览器中缩放、拖动、查看领地与村庄");
+        button(m,52,Material.SPYGLASS,"§6实时卫星地图（网页）","strategy","§7浏览器查看方块地表、领地、聚落和在线玩家");
         button(m,53,Material.BARRIER,"§c关闭","close");show(p,m);
     }
     void village(Player p,String id){
